@@ -37,4 +37,4 @@ sources under other licenses.
 ## Security
 
 If a skill would lead an agent into insecure code or an insecure setup, report
-it per `SECURITY.md` rather than in a public issue.
+it per [the security policy](https://github.com/dnsid-ai/skills/security/policy) rather than in a public issue.

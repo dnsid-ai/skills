@@ -29,7 +29,7 @@ under `skills/` into your agent's skills directory (for example
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [code of conduct](CODE_OF_CONDUCT.md). Report security issues privately per
-[SECURITY.md](SECURITY.md), not in a public issue.
+[SECURITY.md](https://github.com/dnsid-ai/skills/security/policy), not in a public issue.
 
 ## License
 
