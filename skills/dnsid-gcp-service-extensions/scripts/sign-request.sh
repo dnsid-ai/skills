@@ -62,7 +62,8 @@ try {
     if (url.origin !== new URL(out.endpoint).origin) refuse("deployment origin mismatch");
   }
   const result = await runStep("url", {
-    out, method, url: url.href,
+    ...(out && new URL(out.endpoint).origin === url.origin ? { out } : {}),
+    method, url: url.href,
     agent: process.env.DNSID_AGENT_ID,
     keyFile: process.env.DNSID_AGENT_KEY_FILE
   });

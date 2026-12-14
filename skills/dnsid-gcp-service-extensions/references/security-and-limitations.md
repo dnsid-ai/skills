@@ -42,6 +42,6 @@ attestation.
   certificate on a name. It is valid for seven days: deploy again from nothing to go on.
 - **Revocation** takes effect without a redeploy or a configuration change. See the [historical observation](../SKILL.md#evidence-status).
   No propagation bound is established.
-- **Secrets.** Terraform state holds the certificate's private key; it stays in `STATE_DIR` (private, outside the
+- **Secrets.** Terraform state holds the attestation key and the certificate's private key; it stays in `STATE_DIR` (private, outside the
   repository). The local mode's agent keys stay where the `dnsid` CLI writes them. Nothing prints a key, a token or a
   signature value.

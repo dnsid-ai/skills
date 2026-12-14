@@ -3,11 +3,14 @@
 Read this file before you adapt a recipe, so that you copy
 from the right files. Paths are relative to the cookbook repo. Before you
 point the user at a recipe, check that its directory exists. `INDEX.md` also
-lists ideas that have no directory yet.
+lists ideas that have no directory yet. The edge entries below are conditional.
+Check for each platform’s installed `SKILL.md` before using it. If absent,
+follow the recipe README in the selected cookbook revision.
 
 ## Contents
 
 - Runnable on DNSid Local
+- Isolated local mode awaiting clean-start validation
 - Deploy-only recipes
 - Examples in the SDK repos
 - Running a recipe
@@ -82,10 +85,14 @@ check. Use this recipe as the template for any Python agent framework
 (CrewAI, Strands, the OpenAI Agents SDK, and others). Swap the framework
 glue and keep `ingress.py` and `egress.py`.
 
+## Isolated local mode awaiting clean-start validation
+
 ### 34 — Google Cloud Service Extensions (`recipes/34-gcp-service-extensions/`)
 
 Use `dnsid-gcp-service-extensions` for the verification callout and origin attestation.
-`make verify` exercises DNSid Local. Testing the managed load balancer requires Google Cloud.
+The local harness uses private state. A complete `make verify` from a clean
+start remains unverified. Its `make clean` resets only that isolated environment
+and leaves `~/.dnsid-local` alone. Testing the load balancer requires Google Cloud.
 
 ## Deploy-only recipes
 
@@ -137,7 +144,7 @@ make clean       # stops DNSid Local (see below)
 Most recipes (01, 06b, 12, 31) use the user's **shared** DNSid Local
 (`~/.dnsid-local`), and their `make clean` runs `dnsid local down`. That
 stops the network for every other project too, although it keeps the
-state. Recipe 29 is isolated, using `--state .dnsid-local`. Read the
+state. Recipes 29 and 34 use isolated state. Recipe 29 uses `--state .dnsid-local`. Read the
 Makefile before you run `clean`, and tell the user when it will touch shared
 state.
 
@@ -145,4 +152,4 @@ The prerequisites are Docker, `make`, the `dnsid` CLI, and the language
 toolchain. Python recipes use `uv`.
 
 To add a new recipe, copy `RECIPE_TEMPLATE.md` and follow `CONTRIBUTING.md`.
-A recipe ships only when `make verify` passes from a clean state.
+For a DNSid Local recipe, verify a clean start before claiming an end-to-end pass.

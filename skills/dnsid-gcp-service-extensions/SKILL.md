@@ -2,11 +2,6 @@
 name: dnsid-gcp-service-extensions
 description: Build, test locally on DNSid Local, deploy, live-test and tear down DNSid verification at a Google Cloud global external Application Load Balancer, using a Service Extensions authorization extension that calls a verifier on Cloud Run. The verifier checks the RFC 9421 signature, the signer's DNSid identity, a mandatory trusted-governance list, C2SP lifecycle state (not revoked) and evidence freshness, and refuses everything else with its own 403; the API accepts the identity only with the verifier's attestation, so a request that bypasses the policy is refused there too. Use when a user wants only approved DNSid agents to reach an API behind a Google Cloud load balancer, or asks about DNSid on Google Cloud, Service Extensions or ext_proc authorization, or agent identity at the Google edge.
 compatibility: Requires Node.js 24.22.3+ (24.x), npm, git and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. The local mode needs Docker 24+ and the dnsid CLI. The Google Cloud deployment needs gcloud, Terraform 1.17.2+ (below 2.0), curl, a project with billing enabled and the user's own Application Default Credentials; no Docker (Cloud Build builds the images).
-metadata:
-  version: "0.3.3"
-  integration-version: "0.1.3"
-  dnsid-sdk: "0.37.0"
-  reference-repository: "https://github.com/dnsid-ai/dnsid-cookbook/tree/main/recipes/34-gcp-service-extensions"
 ---
 
 # DNSid authorization at the Google Cloud load balancer (Service Extensions)
@@ -332,12 +327,11 @@ the cause is this machine's clock or a slow log, not the deployment: the line sa
 
 **`MODE=revoked`** runs `deny-revoked` only and changes nothing. It signs as an agent the user has already revoked in
 the portal, with that agent's own key file (not the first agent's): like every mode it reads them from
-`DNSID_AGENT_ID` and `DNSID_AGENT_KEY_FILE`. Keep them in `DNSID_REVOKED_AGENT_ID` and
-`DNSID_REVOKED_AGENT_KEY_FILE`, the names the by-hand script (`node scripts/live/request.ts revoked`) reads, and pass
-them:
+`DNSID_AGENT_ID` and `DNSID_AGENT_KEY_FILE`. The separate `node scripts/live/request.ts revoked` command reads
+`DNSID_REVOKED_AGENT_ID` and `DNSID_REVOKED_AGENT_KEY_FILE`. For the test suite, supply the values directly.
 
 ```sh
-DEPLOY_OUT=<deploy-out.json> DNSID_AGENT_ID="$DNSID_REVOKED_AGENT_ID" DNSID_AGENT_KEY_FILE="$DNSID_REVOKED_AGENT_KEY_FILE" \
+DEPLOY_OUT=<deploy-out.json> DNSID_AGENT_ID='<revoked agent>' DNSID_AGENT_KEY_FILE='<its private key file>' \
   MODE=revoked scripts/test-live.sh
 ```
 

@@ -45,7 +45,8 @@ verifier doesn't answer.
 | forged `x-dnsid-*` headers on a signed request | 200; Demo Bank sees only the verified identity |
 | `alice.test` through the untrusted edge | 403 `governance_not_trusted` |
 | revoked `bob.test` | 403 `identity_inactive`, `identity_invalid` or `lifecycle_not_established`: whichever check sees the revocation first (with SDK 0.37.0 the identity stage's log read refuses a REVOKED history as `identity_invalid`) |
-| Demo Bank's records | exactly the three allowed requests; nothing from refused ones |
+| Demo Bank’s allowed requests | exactly three served records, all with the verified agent and governance ID |
+| Refused requests | no records at Demo Bank during the unsigned and revoked-agent checks |
 
 ## What a local pass does not show
 

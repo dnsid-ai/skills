@@ -50,7 +50,8 @@ scripts/sign-request.sh --confirm-origin https://api.example.org GET https://api
 
 Use the same agent and key variables as above and set `RECIPE_DIR` to the recipe
 checkout. For a different origin, system TLS trust applies and `DEPLOY_OUT` is
-optional. The helper prints the URL and a response excerpt. Keep secrets out of
+optional. With both options set, the wrapper passes the deployment record to the
+request helper only for the recorded origin. The helper prints the URL and a response excerpt. Keep secrets out of
 URLs and inspect output privately. The [inspector](../scripts/inspect-identity.sh)
 can verify an identity without a deployment.
 

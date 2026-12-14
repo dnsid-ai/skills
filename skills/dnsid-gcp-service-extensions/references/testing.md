@@ -56,8 +56,8 @@ The cases, the criterion each is evidence for and what each expects are in
 
 `MODE=live` runs every case but `deny-revoked`; `MODE=allow` only `allow-trusted`; `MODE=revoked` only `deny-revoked`.
 For `MODE=revoked`, `DNSID_AGENT_ID` is the revoked agent and `DNSID_AGENT_KEY_FILE` that agent's own key file:
-`DNSID_AGENT_ID="$DNSID_REVOKED_AGENT_ID" DNSID_AGENT_KEY_FILE="$DNSID_REVOKED_AGENT_KEY_FILE" MODE=revoked
-scripts/test-live.sh`, with the names `node scripts/live/request.ts revoked` reads (`SKILL.md` step 7).
+`DEPLOY_OUT=<deploy-out.json> DNSID_AGENT_ID='<revoked agent>' DNSID_AGENT_KEY_FILE='<its private key file>' MODE=revoked
+scripts/test-live.sh` (see `SKILL.md` step 7).
 
 ### Reading the results honestly
 

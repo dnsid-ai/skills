@@ -90,3 +90,35 @@ test("a deployment permits only its own origin by default, including the port", 
   assert.match(stdout, /TLS pinned/);
   assert.ok(!stdout.includes(key.d));
 });
+
+test("a separate confirmed API uses system TLS even with DEPLOY_OUT set", async t => {
+  const { assembleDeployOut } = await import(join(recipe, "scripts/lib/deploy-tool.ts"));
+  const { deployOutInputs } = await import(join(recipe, "tests/support/deploy-fixtures.ts"));
+  const { selfSignedCertificate } = await import(join(recipe, "tests/support/local-https.ts"));
+  const dir = mkdtempSync(join(tmpdir(), "confirmed-api-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const tls = selfSignedCertificate("127.0.0.1");
+  let signed = false;
+  const server = createServer(tls, (req, res) => {
+    signed = req.url === "/orders" && !!req.headers.signature;
+    res.end("ok");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const origin = "https://127.0.0.1:" + server.address().port;
+  const deploy = join(dir, "deployment.json");
+  const cert = join(dir, "ca.pem");
+  const key = join(dir, "agent.jwk");
+  writeFileSync(cert, tls.cert);
+  writeFileSync(key, JSON.stringify(generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" })), { mode: 0o600 });
+  const other = assembleDeployOut(deployOutInputs(selfSignedCertificate("127.0.0.1").cert, "https://127.0.0.1:443"));
+  writeFileSync(deploy, JSON.stringify(other));
+  const wrapper = fileURLToPath(new URL("sign-request.sh", import.meta.url));
+  const { stdout } = await promisify(execFile)("bash", [wrapper, "--confirm-origin", origin, "GET", origin + "/orders"], {
+    env: { PATH: process.env.PATH, RECIPE_DIR: recipe, DEPLOY_OUT: deploy, NODE_EXTRA_CA_CERTS: cert,
+      DNSID_AGENT_ID: "buyer.example", DNSID_AGENT_KEY_FILE: key }, timeout: 15000
+  });
+  assert.equal(signed, true);
+  assert.doesNotMatch(stdout, /TLS pinned/);
+});
