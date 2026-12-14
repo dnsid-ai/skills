@@ -39,5 +39,6 @@ deployment. "Local" is `scripts/test-local.sh` (fixture tests only); "live" is
 
 ## Reference results
 
-SKILL.md, "Evidence status of the reference", has what the reference's runs showed and what they didn't. They describe
-the reference deployments only: in the user's deployment every case is **not yet tested** until it has run there.
+See [What counts as evidence](../SKILL.md#what-counts-as-evidence) and the
+[deployment](deployment.md), [lifecycle](lifecycle-freshness.md) and [testing](testing.md)
+notes. Mark each case **not yet tested** until it runs on the user’s deployment.

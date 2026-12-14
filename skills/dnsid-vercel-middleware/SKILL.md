@@ -1,7 +1,6 @@
 ---
 name: dnsid-vercel-middleware
 description: Build, test, deploy and tear down a DNSid verifier in Vercel Routing Middleware (Node.js runtime). It verifies RFC 9421 signed requests, the signer's DNSid identity, a per-route governance trust list, C2SP lifecycle state (ACTIVE) and evidence freshness before Vercel's cache and the API, and refuses everything else with a 403. Use when a user wants only trusted, unrevoked DNSid agents to reach an API on Vercel, or asks about DNSid with Vercel middleware, agent identity on Vercel, or RFC 9421 verification on Vercel.
-license: Apache-2.0
 compatibility: Requires Node.js 24.x at 24.22.1 or later, npm, bash and curl (OpenSSL for the local tests), and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. Deployment needs a Vercel account and the Vercel CLI 65.16.0 (pinned in the recipe, run from node_modules/.bin).
 metadata:
   version: "0.2.0"
@@ -103,7 +102,7 @@ decision.
    Before asking, show what will be created or deleted, the cost and the exact commands.
 8. **Assume nothing about the user's environment.** Their team, projects, agents and governance IDs are unknown until
    they tell you or a read-only command shows them. Never reuse the reference's fixture values
-   (`dnsid-edge-fixture.net`, `.test` agents, `restricted.dnsid-edge.invalid`) as real configuration.
+   (`.test` agents, `restricted.dnsid-edge.invalid`) as real configuration.
 9. **Don't touch pre-existing projects.** Teardown deletes only the project id `deploy.sh` recorded.
 
 ## Workflow

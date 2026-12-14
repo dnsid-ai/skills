@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 import { accountOf } from "../demo-bank/bank.mjs";
 
 const script = name => path.join(import.meta.dirname, name);
-const env = { PATH: process.env.PATH, TMPDIR: tmpdir(), DNSID_TRUSTED_GOVERNANCE: "partner.example-bank.com" };
+const env = { PATH: process.env.PATH, TMPDIR: tmpdir(), DNSID_TRUSTED_GOVERNANCE: "partner.example.com" };
 let server;
 let origin;
 let ca;
@@ -102,7 +102,7 @@ test("signed by the stand-in agent: Demo Bank answers, with its own refusals and
 });
 
 test("with the first organization pinned, the stand-in agent still gets through; an invalid setting stops --check", async () => {
-  const pinned = await start({ DNSID_ENTITY_KEY_PINS: `partner.example-bank.com=${"A".repeat(43)}` });
+  const pinned = await start({ DNSID_ENTITY_KEY_PINS: `partner.example.com=${"A".repeat(43)}` });
   try {
     assert.match(await pinned.signed("/api/accounts"), /-> 200 OK/);
   } finally {

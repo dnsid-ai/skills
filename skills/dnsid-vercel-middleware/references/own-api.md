@@ -179,7 +179,7 @@ import { routeOf } from "../../src/routes.mjs";
 import { invoices } from "../../src/invoices.mjs";
 
 const ID = "inv_0123456789";
-const call = (path, headers = {}, method = "GET") => invoices(new Request(`https://dnsid-vercel-0123456789abcdef.vercel.app${path}`, { method, headers }));
+const call = (path, headers = {}, method = "GET") => invoices(new Request(`https://orders.example.com${path}`, { method, headers }));
 const verified = route => ({ "x-dnsid-verified-domain": "agent.partner.example", "x-dnsid-route": route });
 
 test("each route is served when verified for it, HEAD without a body", async () => {

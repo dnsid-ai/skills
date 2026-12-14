@@ -17,7 +17,7 @@ import { JWKS } from "@dnsid-ai/protocol";
 import { HttpSignaturesProfile } from "@dnsid-ai/http-signatures";
 import { LocalKeyProvider } from "@dnsid-ai/sdk/node";
 
-const AGENT = "agent.partner.dnsid-edge-fixture.net";
+const AGENT = "agent.partner.example.net";
 const dir = mkdtempSync(path.join(tmpdir(), "sign-request-"));
 const script = name => path.join(import.meta.dirname, name);
 const keyFile = path.join(dir, "agent-private-key.json");
@@ -27,11 +27,11 @@ writeFileSync(keyFile, JSON.stringify({ ...jwk, alg: "EdDSA" }), { mode: 0o600 }
 const publicKey = await (await LocalKeyProvider.fromFile(keyFile)).signingKey();
 
 const verifier = new HttpSignaturesProfile({
-  domain: "verifier.dnsid-edge-fixture.net",
+  domain: "verifier.example.net",
   identityResolver: {
     async verifyDomain(domain) {
       if (domain !== AGENT) throw Object.assign(new Error(`no DNSid record for ${domain}`), { code: "RecordNotFound" });
-      return { domain, jwks: new JWKS([publicKey]), record: { governanceId: () => "partner.dnsid-edge-fixture.net" } };
+      return { domain, jwks: new JWKS([publicKey]), record: { governanceId: () => "partner.example.net" } };
     }
   }
 });
@@ -47,8 +47,8 @@ before(async () => {
   server = https.createServer({ key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) }, async (req, res) => {
     seen.push({ ...req.headers, path: req.url });
     if (req.url === "/login-redirect") {
-      return res.writeHead(302, { location: "https://vercel.com/sso-api?url=https%3A%2F%2Flocalhost&nonce=0123abcd", "set-cookie": "_vercel_sso_nonce=0123abcd", "content-type": "application/json" })
-        .end('{"redirect":"https://vercel.com/sso-api?nonce=0123abcd"}');
+      return res.writeHead(302, { location: "https://login.example.com/sso-api?url=https%3A%2F%2Flocalhost&nonce=0123abcd", "set-cookie": "_vercel_sso_nonce=0123abcd", "content-type": "application/json" })
+        .end('{"redirect":"https://login.example.com/sso-api?nonce=0123abcd"}');
     }
     if (req.url.startsWith("/echo")) return res.writeHead(req.url === "/echo" ? 200 : 403, { "content-type": "application/json" })
       .end(JSON.stringify({ agent: "s3cr3t-0123 x", denied_by: "dnsid-edge", reason: "token s3cr3t-0123", token: "s3cr3t-0123" }));
@@ -100,7 +100,7 @@ test("a signed GET verifies with the SDK, and nothing secret is printed", async 
 test("a redirect shows only the origin of its Location, no cookie even when asked for, and no body; nor does an HTML page", async () => {
   const { code, output } = await run("sign-request.mjs", ["--url", `${origin}/login-redirect`, "--header", "location", "--header", "Set-Cookie"]);
   assert.equal(code, 0, output);
-  assert.match(output, /-> 302 Found\n[^]*  location: https:\/\/vercel\.com\/<path and query not shown>\n/);
+  assert.match(output, /-> 302 Found\n[^]*  location: https:\/\/login\.example\.com\/<path and query not shown>\n/);
   assert.doesNotMatch(output, /nonce|sso-api|0123abcd|set-cookie|body/i);
   const page = await run("sign-request.mjs", ["--url", `${origin}/login-page?next=0123abcd`]);
   assert.match(page.output, /GET \S+\/login-page\?<query not shown> -> 200/);
