@@ -38,7 +38,7 @@ recipe="${RECIPE_DIR:-.}"
 source "$recipe/scripts/lib/common.sh"
 if [ -n "${DNSID_TRUSTED_GOVERNANCE+set}" ]; then dg_check_governance "$DNSID_TRUSTED_GOVERNANCE" > /dev/null; fi
 cd "$recipe"
-# The recipe's pinned dependencies, installed when missing (scripts/test-local.sh removes the ones it installed).
+# The recipe's pinned dependencies, installed when missing.
 if [ ! -f node_modules/.package-lock.json ]; then
   echo "== installing the recipe's pinned dependencies (npm ci)" >&2
   npm ci --no-audit --no-fund --loglevel=error > /dev/null
@@ -74,4 +74,4 @@ if (found.kind === "verified") {
   console.log(`Optional key pin (update it when the entity key rotates), in a --settings file: {"entityKeyPins": {"${found.governanceId}": ["${found.entityKeyThumbprint}"]}}`);
 }
 process.exitCode = found.kind === "verified" ? 0 : 1;
-' "$1" "${DNSID_TRUSTED_GOVERNANCE:-}"
+' -- "$1" "${DNSID_TRUSTED_GOVERNANCE:-}"

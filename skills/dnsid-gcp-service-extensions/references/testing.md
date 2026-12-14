@@ -2,8 +2,10 @@
 
 ## Local (no cloud, no credentials)
 
-`scripts/test-local.sh` installs the pinned dependencies, type-checks, runs every unit and local test, validates both
-Terraform stages (`fmt`, `validate`, `terraform test` with mock providers) and lints the shell scripts. It covers:
+`scripts/test-local.sh` installs the pinned dependencies, type-checks and runs the Node unit suites.
+`make test-infra` separately checks both Terraform stages in temporary directories using `fmt`,
+`validate` and `terraform test` with mock providers. Neither command runs DNSid Local.
+The Node suites cover the following cases.
 
 - each verifier stage on real SDK verification against offline test identities and a test C2SP log: valid; unsigned,
   malformed, tampered, expired and future-dated signatures; another identity's `keyid`; untrusted governance; revoked
@@ -37,9 +39,7 @@ Node.js 24.22.3 (`.nvmrc`; any 24.x from 24.22.3 is accepted) and Terraform 1.17
 
 `fnm use` and `export PATH` last for one shell: a tool that starts a new shell for each command repeats them in each.
 
-These are the tools' own install routes; the recipe's tests don't exercise them. An unsupported Terraform stops
-`scripts/test-local.sh` at once with `unsupported Terraform: found …`; another Node.js stops `npm ci` with
-`EBADENGINE`.
+The test wrapper checks Node before running npm. Terraform enforces its own version constraint during initialization.
 
 ## Live (against a deployment)
 

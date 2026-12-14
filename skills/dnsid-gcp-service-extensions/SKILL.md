@@ -5,6 +5,7 @@ license: Apache-2.0
 compatibility: Requires Node.js 24.22.3+ (24.x), npm, git and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. The local mode needs Docker 24+ and the dnsid CLI. The Google Cloud deployment needs gcloud, Terraform 1.17.2+ (below 2.0), curl, a project with billing enabled and the user's own Application Default Credentials; no Docker (Cloud Build builds the images).
 metadata:
   version: "0.3.3"
+  integration-version: "0.1.3"
   dnsid-sdk: "0.37.0"
   reference-repository: "https://github.com/dnsid-ai/dnsid-cookbook/tree/main/recipes/34-gcp-service-extensions"
 ---
@@ -27,56 +28,13 @@ governance IDs are their own; nothing here assumes the environment the reference
 If the request falls in the right-hand column, say so plainly, explain what is missing and agree on a design before
 writing code or deploying; the decisions it must settle are in [references/own-api.md](references/own-api.md).
 
-## Evidence status
+## What counts as evidence
 
-Of the reference implementation (skill 0.3.3, recipe 0.1.3):
-
-- **Verified locally:** the verifier's stages, the ext_proc service, Demo Bank, the local mode's request path on
-  offline test identities and on a DNSid Local look-alike, the Terraform stages (validate and mock tests), and the
-  deploy, teardown and live-test scripts against simulated cloud commands.
-- **Verified live on Google Cloud (2026-11-14, 2026-11-16, 2026-11-18, 2026-11-19 and 2026-11-22):** the Cloud Build image build, both Terraform stages, readiness,
-  every live case of `scripts/test-live.sh` (allowed, tampered, untrusted-governance, forged-identity and bypass-route
-  cases, the 500 when the verifier can't answer), the refusal of a freshly signed request from an already revoked agent
-  (status document REVOKED), the six-step rehearsal and the teardown. Recipe 0.1.3, this version (build 925c54fe31c3,
-  2026-11-22, default settings): deployed from nothing, 682 s from the up command to a working endpoint, the deploy
-  ending with the deployment's own unsigned refusals (no agent was given it); all 30 live cases passed, run from
-  `DEPLOY_OUT` alone; the separate revoked-request check passed, about 38 s after the revocation DNSid's status
-  endpoint records (one observation, without continuous polling: no propagation bound); cold full-scan verification
-  2,018 ms; the rehearsal; 216 s to tear down. The run of 2026-11-18 (recipe 0.1.0, default
-  settings): 2,044 s from the up command to a working endpoint, 198 s to tear down, first full-scan verification
-  1,708 ms, all 30 live cases passed. Recipe 0.1.1 (2026-11-19, one deployment, without a rehearsal or a
-  new revocation): 1,933 s to a working endpoint; all 30 live cases passed on a machine whose clock was 84 ms behind
-  Google's, where the 0.1.0 suite had ended `26/30` minutes earlier; `MODE=revoked` passed in 4 s (status REVOKED, log
-  history not read); the preview, then one update in place with a key pin for `dnsid-sandbox.io`, which changed one
-  resource, as the preview said; the agent still allowed and an unsigned request still refused after it; the teardown
-  preview, and the teardown in 179 s. Each is one observation, not a guarantee; earlier runs are historical.
-- **Not established by those runs:** `make verify` with the local mode's own DNSid Local (it passed against DNSid
-  Local itself on 2026-11-19, using one that was already running: the recipe's README, Status); the Application
-  Default Credentials login
-  (every run used a short-lived access token); that the authorization policy is in force on every front end (Google
-  applies it gradually, and a request reached the API without the verifier while a new policy took effect, so the API's
-  attestation check is what refuses it); how long a revocation takes to show (revocation timing: one observation
-  (2026-11-16), never a guarantee: on one unchanged deployment, with no redeploy, the disposable agent was allowed at
-  the edge at 06:59:30Z, revoked in the Partner Preview Portal at 17:11:53Z (the operator's reading of the portal's own
-  time) and refused at the edge by 17:13:11Z. The refusal was observed within about 80 seconds of the portal action; the
-  run did not poll continuously, so the moment refusal began is not known and no propagation bound is established. On
-  2026-11-18 the portal action's time was not recorded; on 2026-11-22 the first refusal seen came about 38 s after the
-  transition DNSid's status endpoint records, without continuous polling either.);
-  the log path of `deny-revoked` (an agent revoked in the portal no longer serves its key set, so its log history is
-  not read: step 5); teardown after a deployment interrupted live at each step; and a teardown inventory that includes
-  project IAM bindings.
-- **Tested locally only:** `scripts/deploy.sh`'s security settings beyond one key pin (`--settings`: a stricter DNSSEC
-  mode, tighter limits, removing a setting; it changes only what its file gives), `--confirm-dnssec`, an update of the
-  trusted list itself, and the live tests on a machine whose clock is ahead of Google's or more than 800 ms from it.
-  Also recipe 0.1.2's and 0.1.3's checks before an update (each resource's name, project and location in the state
-  and its name and label read back before it applies), `--record-account`, the deploy's refusal of the sandbox default
-  for the user's own API, the signed request at the end of the deploy when `DNSID_AGENT_ID` and `DNSID_AGENT_KEY_FILE`
-  are set, and the verifier's refusal of a signed request for a host the deployment doesn't serve. A 0.1.3 deploy
-  from nothing, its live tests and its teardown ran once, on 2026-11-22.
-  The preview (`--dry-run`), the update gate (`--update`), one key pin and `scripts/teardown.sh --dry-run` ran once on
-  a deployment, on 2026-11-19: one observation each; say so when you report.
-- **In the user's environment,** every live case is **PENDING** until it has run there; the maintainers' results are
-  not evidence for it. **Known limitations** to tell the user about: step 9.
+Use `scripts/test-local.sh` for TypeScript and unit tests, `make test-infra` for the two
+mock-provider stages, and `make verify` for DNSid Local. Only a cloud run can establish
+load-balancer behavior, IAM permissions and policy propagation. Historical results refer to a
+pre-cookbook build (`925c54fe31c3`, November 22, 2026). Record the actual checkout and do
+not promise a revocation time. See [test scope](references/testing.md).
 
 ## Two locations
 
@@ -98,14 +56,13 @@ The user installs these; never install or upgrade them yourself without asking. 
 | Terraform **1.17.2 or later** (below 2.0) | 2 onward (step 2 validates `infra/`) | `terraform version` | The same section of [references/testing.md](references/testing.md) |
 | Docker 24 or later, running | 3 only | `docker info` | Docker Desktop (macOS) or Docker Engine (Linux) |
 | The `dnsid` CLI (the recipe was written against 2026.10.29-537b773) | 3 only | `dnsid --version` | `brew install dnsid-ai/tap/dnsid`, or a binary from [docs.dnsid.ai/cli-installation](https://docs.dnsid.ai/cli-installation), on `PATH` |
-| Local ports 443, 7753 and 7755 free | 3 only | `lsof -nP -iTCP:443 -iTCP:7753 -iTCP:7755 -sTCP:LISTEN` prints nothing | stop what holds them (another DNSid Local: `dnsid local down`); 7753 and 7755 can be moved, 443 can't (references/troubleshooting.md) |
+| Local ports 443, 7753 and 7755 free | 3 only | `lsof -nP -iTCP:443 -iTCP:7753 -iTCP:7755 -sTCP:LISTEN` prints nothing | leave other services alone and coordinate with their owner; 7753 and 7755 can be moved, 443 can't (references/troubleshooting.md) |
 | gcloud (the Google Cloud CLI) | 6 to 8 | `gcloud --version` | [cloud.google.com/sdk/docs/install](https://cloud.google.com/sdk/docs/install) |
 | A project with billing enabled that the user chooses, and their own login | 6 to 8 | Ask. Never pick or create a project yourself | the user runs `gcloud auth application-default login` themselves |
 | A DNSid agent identity and its private key file | 5 onward | step 5 | the DNSid Partner Preview Portal (step 5) |
 | The governance IDs to trust | 4 onward | Ask. A governance ID names the organization accountable for its agents (Partner Preview Portal agents use `dnsid-sandbox.io`) | |
 
-`shellcheck` is optional: step 2 lints the scripts when it is installed and says so when it isn't. Never ask for
-credentials, keys or tokens in the conversation.
+Never ask for credentials, keys or tokens in the conversation.
 
 ## Guardrails (non-negotiable)
 
@@ -165,14 +122,18 @@ Needs git, Node.js 24.22.3+ (24.x), npm and Terraform 1.17.2+.
 git clone https://github.com/dnsid-ai/dnsid-cookbook
 cd dnsid-cookbook/recipes/34-gcp-service-extensions
 scripts/test-local.sh
+make test-infra
 ```
 
-It installs the pinned dependencies (`npm ci`), type-checks (`npm run typecheck`), and runs the offline verifier and
+The first command inside the recipe installs the pinned dependencies (`npm ci`), type-checks (`npm run typecheck`), and runs the offline verifier and
 origin unit test suites (`npm run test:unit`; no cloud, no credentials, no DNSid account).
 
+To check the two skill helpers, run `node --test "$SKILL_DIR/scripts/helpers.test.mjs"` from the recipe after installation. Set `SKILL_DIR` to the absolute path of this skill. The tests check input handling without credentials or a deployment.
+
+- **Infrastructure** — `make test-infra` runs formatting, validation and mock-provider tests in temporary copies. It needs access to the pinned providers. Confirm both stages report zero failures.
 - **When it works** the unit tests end with `ℹ fail 0`. Every test must pass; a test that fails once and passes on a
   rerun is still reported, with both runs ([references/testing.md](references/testing.md)).
-- **When it fails:** `npm ci` failing with `EBADENGINE` → the Node.js version is outside 24.22.3–24.x. A failing unit
+- **When it fails:** Use Node.js 24.22.3 or later within 24.x. The test script checks this before installation. A failing unit
   test prints `✖ <its name>` and the run ends `ℹ fail <n>`: report it as failing; never skip or weaken it
   (guardrail 4).
 

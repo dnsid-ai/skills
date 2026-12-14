@@ -24,7 +24,7 @@ for v in DEPLOY_OUT DNSID_AGENT_KEY_FILE; do
   case "${!v:-/}" in /*) ;; *) export "$v=$PWD/${!v}" ;; esac
 done
 cd "$recipe"
-# The recipe's pinned dependencies, installed when missing (scripts/test-local.sh removes the ones it installed).
+# The recipe's pinned dependencies, installed when missing.
 if [ ! -f node_modules/.package-lock.json ]; then
   echo "== installing the recipe's pinned dependencies (npm ci)" >&2
   npm ci --no-audit --no-fund --loglevel=error > /dev/null
