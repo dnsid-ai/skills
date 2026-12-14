@@ -31,11 +31,9 @@ transport if the identity or the log changes.
 
 ## What local tests can't show
 
-A complete allowed request with real DNSid evidence needs an agent's private key (live `allow-trusted`). DNSid Local
-needs Docker, so locally the allowed request runs end to end through the built verifier in Viceroy with an identity the
-test makes (real keys, a signed record, its documents on local HTTPS hosts) and a stub log; recorded hosted evidence
-covers the real log path. Fastly's
-own behavior (308, the 400 for framed GET content, routing by `Host`, HTTP/2 handling, CPU time, dynamic-backend enablement and saturation, domains) is live only.
+The Node handler tests use fixture identities. Recorded evidence checks the log path at the capture
+time. No Viceroy harness ships with the recipe. Hosted requests are needed to measure CPU time and
+confirm platform routing, protocol handling, dynamic-backend limits and access to the deployed origin.
 
 ## `scripts/test-live.sh`
 

@@ -6,7 +6,7 @@ both. On Fastly, the verifier also writes one JSON line per request to its outpu
 (`dnsid-edge`), `method`, `path`, `route`, `claimed`, `decision`, `reason` and `detail` on a denial, `elapsed_ms`,
 `backend_requests`, `dynamic_backends`, `evidence_bytes`; on an allow also `signer`, `governance`, `evidence_age_ms`,
 `completeness`, `verify_ms`, `origin_status` and `origin_ms`. Locally, `scripts/test-local.sh` doesn't print those
-lines (the Viceroy tests collect them); a failing test prints its assertion.
+lines consistently; a failing test prints its assertion.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -32,8 +32,7 @@ lines (the Viceroy tests collect them); a failing test prints its assertion.
 | `deploy.sh --update`: "the update didn't finish: nothing was torn down" | A step of the update failed | The deployment is left as it is, with what the update added listed, its record `"confirmed": false`; tell the user, fix the cause, run `--update` again with approval |
 | Fastly's own 503 (no `X-DNSid-Decision`) | Fastly's CPU or runtime limit, including a dynamic-backend registration blocked past it | No log field shows it (the request may have no log line). Check that `src/verifier/prewarm.js` is unchanged and `handler.js` still calls `verifyWithPrewarmedEd25519`, and report it. There is no CPU headroom: a verification uses about 410 ms of CPU by Fastly's stats, over the 50 ms Fastly documents, so an account that enforces that limit ends every verification this way. `scripts/test-perf.sh` gives the account's figure and whether Fastly ended requests (testing.md) |
 | On macOS, `scripts/test-local.sh` ends in its unit stage: `ℹ fail 37` (of 239 on 2026-11-19), under `the live runner against a local stand-in`, `deploy.sh`, `teardown.sh`, `the performance runner` and the signer's test (`a signed GET is allowed on /accounts …`) | `openssl version` prints `LibreSSL` (the system one), which signs the tests' certificates with SHA-1; Node refuses them | See the next row |
-| … with `ENOENT: no such file or directory, open '…/live/report.json'` and `canary: attempt 1 inconclusive (no answer: fetch failed)`; nothing names openssl, and the Viceroy stage never runs | The same | With the user's approval, OpenSSL 3 first on the PATH (SKILL.md, prerequisites), `openssl version` printing `OpenSSL …`, then run it again |
+| … with `ENOENT: no such file or directory, open '…/live/report.json'` and `canary: attempt 1 inconclusive (no answer: fetch failed)`; nothing names openssl | The same | With the user's approval, OpenSSL 3 first on the PATH (SKILL.md, prerequisites), `openssl version` printing `OpenSSL …`, then run it again |
 | `<skill-directory>/scripts/bound-fetch.test.mjs` prints `LibreSSL …: these tests need OpenSSL first on the PATH` first, then 7 cancelled | The same (`sign-request.test.mjs` passes with LibreSSL: its one certificate is self-signed) | As above |
 | `<skill-directory>/scripts/check-policy.mjs` exit 1 | A policy edit the verifier wouldn't load, `DNSID_TRUSTED_GOVERNANCE` feeding no route, or the origin backend and `origin_host` edited apart | Its `problems` name the entry; for a route, SKILL.md step 3 |
 | `check-policy.mjs` exit 0 with `warnings` | A placeholder name (`.example`, `.invalid`, `.test`, …) in a list that admits agents, or as the origin | Ask the user for the real name (SKILL.md, guardrail 9) |
-| Viceroy logs "WebAssembly exited with error … status 1" after responses | A timer left pending after the response | Don't add timers that outlive the request; use the request-scoped cache |

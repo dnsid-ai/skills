@@ -66,7 +66,7 @@ changes nothing. An unfinished teardown (`suffix` without state) is finished wit
    and the request signed for the unserved `Host` refused by the verifier `signature_invalid` (locally `wrong_host`),
    never reaching Demo Bank. A record that can't be read and a late record, local stand-ins only.
    An update instead (2026-11-24; stand-in tools and a fake Fastly API only, NOT YET TESTED on Fastly): the verifier's
-   draft staged and checked on its staging address (`READINESS_CONNECT`), against the new trust list
+   readiness agent must be trusted by the old and new policies. The candidate is staged and checked on its staging address (`READINESS_CONNECT`), against the new trust list
    (`READINESS_TRUST`), a signed `/internal` refused `untrusted_governance`; then activated and checked on production
    twice in a row, every verifier decision, the signed allow among them, saying the new version
    (`X-DNSid-Service-Version`, `READINESS_VERSION`) and Demo Bank's answers its own (`X-Demo-Bank-Service-Version`,
@@ -128,7 +128,5 @@ record are removed), but the state directory itself stays, `$STATE_DIR` (default
 - `.terraform/`, Terraform's providers (about 39 MB);
 - `apply.log`, the last apply's output, which names the destroyed services' and stores' ids, and `terraform-init.log`.
 
-Also outside the repository: the validate folder and Viceroy under `${XDG_CACHE_HOME:-~/.cache}/dnsid-fastly-compute/`
-(SKILL.md steps 3 and 4), and the tests' `dnsid-viceroy-*` folders in the temporary directory. In the recipe:
-`node_modules/`, `.build/`, `pkg/` and the `live-out/` the live tests wrote (all git-ignored). Name these to the user,
+In the recipe, review `node_modules/`, `.build/`, `pkg/` and the `live-out/` the live tests wrote (all git-ignored). Name these to the user,
 who may delete them; don't delete them yourself. A later deploy reuses the CLI and the providers.

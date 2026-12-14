@@ -27,27 +27,16 @@ This skill guides you, a coding agent, in building a **DNSid verifier on Fastly 
 the `35-fastly-compute` recipe of the DNSid cookbook (the reference implementation). The user's Fastly account, domains,
 origin, identities and policy are their own; nothing here assumes the environment the reference was built in.
 
-**Evidence status of the reference implementation (skill 0.1.14, integration 0.1.0):**
+## What counts as evidence
 
-- **Verified locally** (no account): 295 unit tests and 40 tests of the built Compute programs in Viceroy,
-  including recorded public log evidence (a stream bundle, and a full scan of the partners log) verified through the
-  unmodified SDK, and Terraform's own test of `infra/` against a mock provider.
-- **Verified on Fastly:** the latest run (2026-11-23, commit `424a395`) deployed from nothing, ran the readiness check
-  without a signed request (and once by hand with a signed request, allowed, and one signed for an unserved `Host`,
-  refused `signature_invalid`), passed all 30 live cases, allowed a disposable agent, refused it `revoked` after a portal revoke without redeploy, and left nothing
-  after the ownership-checked teardown; 2026-11-22 (commit `6ea3531`) did the same. On 2026-11-19, an earlier commit ran `--dry-run` and `--update` twice with a
-  real change (a key pin added, then removed). A revoked agent whose record is later withdrawn is refused
-  `identity_not_found` (step 2).
-- **Measured on Fastly, and a limitation:** an allowed verification uses about 410 ms of CPU by Fastly's stats
-  (2026-11-19), against the 50 ms Fastly documents for one execution. Those requests succeeded on the test account;
-  behavior under an enforced 50 ms limit was not tested. Tell the user before they approve a deploy (steps 5 and 9).
-- **Not verified on Fastly:** staged updates, `--rollback`, `--no-staging` and the automatic revert (built 2026-11-24,
-  stand-in tools and a fake Fastly API only), a deploy from nothing as it now runs (drafts only, its first versions
-  activated through the API; changed 2026-11-24, after the run of `424a395`), `scripts/deploy.sh --record`, the scripts' refusals and a failed apply, the readiness
-  check's failure on records it can't read and its wait for late ones, `--rotate-origin-secret` and `--record-signed-in-account` (stand-in tools only), a forced full scan and a forced CPU overrun on Fastly, and
-  any time from revocation to denial. In the user's environment every live case is **PENDING** until it has run there.
-- **Open:** replay within the 300 s window is accepted; checkpoint history is rebuilt for every request; dynamic
-  backends need Fastly Support. Tell the user (step 9).
+- **Deployment constraint** — Full verification used 406–417 ms of active CPU in a November 19, 2026
+  sandbox measurement against a documented 50 ms budget. Those requests succeeded on that account.
+  Behavior under an enforced cap remains untested. Disclose this before seeking deployment approval.
+- **Historical only** — The November 23 hosted run (`424a395`) predates draft-only Terraform and API
+  activation. It does not validate the current first deploy, staged update, rollback or automatic revert.
+- **Local** — Unit tests and mock providers cover handler decisions, recorded evidence, infrastructure
+  and deployment logic. Building Wasm verifies packaging. Neither exercises the hosted runtime.
+  Use [testing](references/testing.md) to report the limits of each check.
 
 ## Scope of the reference implementation (read before planning)
 
@@ -78,7 +67,7 @@ If the request falls in the right-hand column, say so plainly and agree on a des
 |---|---|
 | Node.js `^22.23.4 \|\| ^24.22.1`, npm, git | The Node check below |
 | curl, tar, OpenSSL (not LibreSSL), Terraform 1.7+ | `openssl version` prints `OpenSSL …` (macOS's system one is LibreSSL: with the user's approval, `brew install openssl@3` and put it first on the PATH); `terraform version` |
-| Network access | `npm ci`, the first build (the Wasm optimizer), Viceroy, Terraform's providers, and DNS over HTTPS for step 2 |
+| Network access | `npm ci`, the first build (the Wasm optimizer), Terraform's providers, and DNS over HTTPS for step 2 |
 | The Fastly CLI and the user's login (steps 5 to 8) | `fastly version`; the user installs it and runs `fastly auth login` themselves. Never ask for a token in the conversation, never print `fastly auth token` |
 | For steps 6 and 7: the user's agent (its domain), its private key file as the Partner Preview Portal exports it, and a second, ACTIVE identity (its domain only) | Ask; never read the key file into the conversation. Without them, the allowed case is PENDING |
 | A non-trial account whose plan includes Compute, Key Value Store and Secret Store, with dynamic backends | Ask; `scripts/deploy.sh` checks the stores before creating anything, and the rest on the deployed verifier (then tears a deploy from nothing down) |
@@ -192,16 +181,17 @@ d="${XDG_CACHE_HOME:-$HOME/.cache}/dnsid-fastly-compute/tf-validate"; TF_DATA_DI
 
 ### 4. Test locally
 
+Run from the recipe directory. Set `SKILL_DIR` to the absolute path to this installed skill.
+
 ```sh
 scripts/test-local.sh
+node --test "${SKILL_DIR:?Set SKILL_DIR}"/scripts/*.test.mjs
 ```
 
-All tests must pass. It took 3 min 20 s to a little over 7 min where measured, with long silent stretches (installs, Wasm
-builds): give it a command timeout of ten minutes. With LibreSSL as `openssl` it fails in the unit stage without
-naming openssl ([references/troubleshooting.md](references/troubleshooting.md)). It runs the recipe's own fixtures: **nothing local
-exercises the user's routes or a changed origin**, so a pass is no proof of them. It caches Viceroy under
-`${XDG_CACHE_HOME:-~/.cache}/dnsid-fastly-compute/` and leaves `dnsid-viceroy-*` folders of throwaway test keys in the
-temporary directory: tell the user. [references/testing.md](references/testing.md) says what each suite proves.
+Check failures and skipped suites separately. The recipe exercises its own fixtures and simulated
+deployment tools. The skill checks its diagnostic transport, signing helper and policy checker.
+There is no Viceroy or DNSid Local run in these commands. Test the user’s routes and origin separately.
+See [testing](references/testing.md) and [troubleshooting](references/troubleshooting.md).
 
 ### 5. Deploy (approval gate)
 
@@ -248,9 +238,11 @@ refused as `revoked`: once its record is withdrawn it is `identity_not_found`, a
 
 ### 8. Change policy later, or tear down (approval gates)
 
+`make clean` leaves the deployment and its state intact. Preview removal with `scripts/teardown.sh --dry-run`.
+
 - **Change policy:** never a plain re-run (it refuses). `DNSID_TRUSTED_GOVERNANCE='<ids>' scripts/deploy.sh --dry-run
   --update`, shown to the user, then the same without `--dry-run`, with approval and with `DNSID_AGENT_ID` and
-  `DNSID_AGENT_KEY_FILE` set (an ACTIVE agent the new list admits; it is required): same hostnames, the new verifier
+  `DNSID_AGENT_KEY_FILE` set (an ACTIVE agent admitted by both the current and proposed lists so rollback can be checked): same hostnames, the new verifier
   staged and checked before it serves, checked again on production and reverted by itself if that fails, the policy
   written to the slot that isn't serving, a new evidence token (the origin secret kept; `--update
   --rotate-origin-secret` writes a new one, and Demo Bank may refuse allowed requests until it has spread), nothing

@@ -15,7 +15,7 @@ Every fetch for an identity's documents (`ek`, `ku`, `su`) and its log evidence,
 3. A dynamic backend per (host, address), named `ev-<16 hex of SHA-256(host|address)>`, `target` = the first validated
    address on 443, `useSSL`, `sniHostname`, `certificateHostname` and `hostOverride` = the host. Fastly connects to that
    literal address, so a rebinding resolver can't move the connection; the certificate must still match the name.
-4. Any 3xx is `redirect_refused` (Viceroy returns the 3xx to the program; nothing follows it). Only an `Accept` header
+4. Any 3xx is `redirect_refused`. Only an `Accept` header
    is sent. Bodies are read in chunks and cancelled at the cap (`response_too_large`). Any other non-200 answer to an
    `ek`, `ku` or `su` fetch reaches the SDK as its `HTTPError`, so the SDK still reads the status it fetches beside the
    keys: a revoked agent whose keys answer 410 Gone is `revoked`, and `evidence_unavailable` only when no non-active
@@ -26,11 +26,11 @@ Every fetch for an identity's documents (`ek`, `ku`, `su`) and its log evidence,
 
 | Guarantee | Implemented by | Tests |
 |---|---|---|
-| `httpsOnly` | rule 1 | transport.test.mjs "destinations"; edge.test.mjs port/http cases |
-| `rejectsRedirects` | rule 4 | transport.test.mjs "redirects"; edge.test.mjs `case-redirect.test` |
-| `validatesAllResolvedAddresses` | rule 2 | transport.test.mjs "resolved addresses"; edge.test.mjs private/mixed cases; evidence.test.mjs private log host |
+| `httpsOnly` | rule 1 | transport.test.mjs "destinations" |
+| `rejectsRedirects` | rule 4 | transport.test.mjs "redirects" |
+| `validatesAllResolvedAddresses` | rule 2 | transport.test.mjs "resolved addresses"; evidence.test.mjs private log host |
 | `connectsToValidatedAddress` | rule 3 | transport.test.mjs "the connection is bound"; evidence.test.mjs (every replayed fetch must use the recorded validated target) |
-| `boundsResponseDuringRead` | rule 4 | transport.test.mjs "bounded responses"; edge.test.mjs `case-big.test` |
+| `boundsResponseDuringRead` | rule 4 | transport.test.mjs "bounded responses" |
 
 The guarantees rest on two things the program doesn't control: the DoH resolver's answer, and Fastly connecting to the
 `target` it is given. Say so when you report.
