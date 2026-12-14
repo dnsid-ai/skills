@@ -1,0 +1,21 @@
+# Fastly Compute constraints, and how the reference handles them
+
+| Constraint (js-compute 4.2.0) | Consequence | What the reference does |
+|---|---|---|
+| No DNS API | The `_dnsid` TXT record and every host's addresses must come from somewhere else | DNS over HTTPS (Cloudflare's JSON API) through the static backend `doh`; `AD` maps to VALID, a SERVFAIL with a DNSSEC extended error to FAILED |
+| Outbound only through backends | Identity hosts are arbitrary | Dynamic backends (`new Backend()`), **off by default; Fastly Support enables them**; `target` = the validated IP, name for SNI, certificate and `Host` |
+| `fetch()` without a backend may create one implicitly | An unexpected destination | `enforceExplicitBackends()` at startup |
+| No `AbortController` / `AbortSignal`; fetches can't be aborted | The SDK's budget needs them; time must be bounded otherwise | A minimal polyfill (src/shims/abort.js); per-backend timeouts (1,000/2,000/1,000 ms); every fetch raced against the deadline; the deadline rechecked after each `new Backend()` |
+| No Node built-ins, no `Buffer` | `@dnsid-ai/log-c2sp-tlog` 0.37.0 imports `crypto` and uses `Buffer` | Bundler aliases: `crypto` → src/shims/crypto.js (@noble), `Buffer` injected from `buffer` 6.0.3 (+ `base64url`), `@dnsid-ai/transport` → a stub that throws |
+| 50 ms CPU per execution; pure-JS Ed25519 ≈ 9 ms each, six per verification | Over the limit | Rehearsal + Web Crypto table (src/verifier/prewarm.js): Web Crypto Ed25519 ≈ 0.1 ms. Web Crypto's `importKey`/`verify` for Ed25519 work in 4.2.0; `generateKey` doesn't. **Still over the documented limit as a whole:** Fastly's stats show about 410 ms of CPU per allowed verification (2026-11-19), which the test account didn't enforce (testing.md); behavior under an enforced 50 ms limit was not tested |
+| 32 backend requests per execution (10 on trial accounts) | A verification of a typical identity takes 9 (TXT, 4 address lookups, ek, ku, su, stream bundle) + the origin | Cap of 24 (`evidence_budget`); the platform's limit error → `backend_request_limit`; trial accounts are refused by the deploy's prerequisite check (twelve backend requests in one execution) |
+| 200 dynamic backends in use at once per service; `new Backend()` blocks at the limit | Saturation delays requests | At most 4 per request; a late verification is never forwarded; the saturation live case |
+| HTTP cache hook API (`CacheOverride` `afterSend`) needs account enablement | Viceroy: "HTTP caching API is not enabled; please contact support" | Not used: `CacheOverride("none")` (publisher's Cache-Control, uncapped) for DoH, ek, ku; `"pass"` for status, log and origin. A key withdrawn from ku/ek or a changed record stays in use at a POP until its cached copy expires; revocation and freshness come from uncached status and log evidence |
+| A pending timer after the response keeps the sandbox running (Viceroy logs "exited with error … status 1") | The SDK's in-memory identity cache arms one per entry | A request-scoped cache without timers; polyfill timeouts cleared after each request |
+| Incoming GET/HEAD `Request.body` is always null | Unframed content can't be detected | Framed content refused; the origin request has no body |
+| `Host` is lowercased; the URL is WHATWG-parsed (`/../` resolved) | A path the parser changes fails the signature | Verify and forward the same parsed URL |
+| Fresh sandbox per request | No state across requests | Checkpoints and caches last one request; no replay store |
+| `edgecompute.app` names: HTTP → 308; framed GET/HEAD content → 400; routing by `Host`, not SNI (observed live) | Fastly answers before the program; another service's `Host` reaches that service | Expected statuses in the live cases; an origin on Fastly refuses requests without the secret |
+| Versionless domains (`fastly_domain`) refuse names ending in `edgecompute.app` | The Fastly-assigned names can't be `fastly_domain` resources | Each service's `domain` block, as the Fastly CLI does for these names |
+| Terraform can't seed Secret Store values without putting them in state | Secrets would land in state | `fastly secret-store-entry create --stdin` from deploy.sh |
+| The Wasm build fetches `weval` on first use | Builds need network | Documented prerequisite |

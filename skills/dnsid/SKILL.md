@@ -17,6 +17,10 @@ description: >-
 
 # DNSid protocol
 
+For edge verification, check the recipe catalog in `dnsid-integrations`.
+Use a platform skill only after checking that its `SKILL.md` is installed
+and its recipe exists in the selected cookbook revision.
+
 DNSid gives an AI agent an identity that anyone can verify with public DNS and
 HTTPS. The agent's name is a domain (an FQDN). The organization that is
 responsible for the agent (the **accountable entity**) signs a TXT record at
