@@ -8,7 +8,7 @@ lists ideas that have no directory yet.
 ## Contents
 
 - Runnable on DNSid Local
-- Deploy-only (AWS plus a hosted DNSid issuer)
+- Deploy-only recipes
 - Examples in the SDK repos
 - Running a recipe
 
@@ -82,7 +82,22 @@ check. Use this recipe as the template for any Python agent framework
 (CrewAI, Strands, the OpenAI Agents SDK, and others). Swap the framework
 glue and keep `ingress.py` and `egress.py`.
 
-## Deploy-only (AWS plus a hosted DNSid issuer)
+### 34 — Google Cloud Service Extensions (`recipes/34-gcp-service-extensions/`)
+
+Use `dnsid-gcp-service-extensions` for the verification callout and origin attestation.
+`make verify` exercises DNSid Local. Testing the managed load balancer requires Google Cloud.
+
+## Deploy-only recipes
+
+Check each directory in the selected cookbook revision before use. Local tests
+cover fixtures and simulated deployments. Hosted verification needs a provider account.
+
+- **33** `recipes/33-vercel-routing-middleware/` — Use `dnsid-vercel-middleware`
+  for Node.js Routing Middleware, per-route trust and the protected API.
+- **35** `recipes/35-fastly-compute/` — Use `dnsid-fastly-compute` for the Compute
+  verifier, configuration and evidence transport. Check the CPU limit on the target plan.
+
+### AWS
 
 These recipes show patterns for Amazon Bedrock AgentCore. They need an AWS
 account and a hosted DNSid identity, so they do not run on DNSid Local. Read them for the
@@ -106,6 +121,10 @@ directory with `a2a`, `local-key-provider`, `oidc`, `validate-domain`, and
 too much and you only need the smallest working call.
 
 ## Running a recipe
+
+Use this sequence only when the recipe supports DNSid Local. For deploy-only
+recipes, follow the platform skill and the recipe’s README for offline tests
+and deployment prerequisites.
 
 ```bash
 git clone https://github.com/dnsid-ai/dnsid-cookbook && cd dnsid-cookbook/recipes/<recipe>

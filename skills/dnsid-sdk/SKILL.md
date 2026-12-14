@@ -18,6 +18,11 @@ description: >-
 
 # DNSid SDKs
 
+For edge verification, use the installed platform skill when available:
+`dnsid-vercel-middleware` for Vercel, `dnsid-gcp-service-extensions` for Google Cloud
+Service Extensions or `dnsid-fastly-compute` for Fastly. Otherwise, check the
+recipe catalog in `dnsid-integrations`.
+
 There are three open-source SDKs (Apache-2.0). They have the same surface and
 are packaged differently. The Go module is the reference implementation of
 the protocol. Each SDK does the following:

@@ -131,7 +131,7 @@ recipe; line numbers are approximate. Make the changes in this order; step 11 ru
    it follows `isBankData`; adjust its printed lines. Tests to follow: `tests/unit/live.test.ts` and
    `tests/unit/request.test.ts`, with `tests/support/live-edge.ts` (a simulated edge serving Demo Bank's answers).
    To try the API's own paths by hand before changing anything here, `scripts/sign-request.sh GET <https URL>` (or
-   `HEAD`) signs one request for any URL on the deployment and prints the answer without judging it.
+   `HEAD`) requires the origin recorded in `DEPLOY_OUT` by default. See [signing](signing.md) for other origins.
 10. **Keep the origin-log evidence working.** `originRequests` in `scripts/live/cloud.ts` proves a refused request
     never invoked the API by counting Cloud Logging entries with `jsonPayload.event="origin_request"` from the Cloud
     Run service in `origin_service`, once a control request has appeared (`scripts/live/test-live.ts`). The control

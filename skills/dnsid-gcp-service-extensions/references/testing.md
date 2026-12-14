@@ -81,6 +81,6 @@ scripts/test-live.sh`, with the names `node scripts/live/request.ts revoked` rea
 - The changing cases record the change in `LIVE_OUT/pending-restore.json` before making it and remove the record only
   once the restoration is confirmed in the changed service's configuration and at the edge. If `test-live.sh` exits 4,
   a change may be left in place: run it again (it restores first), or tear down.
-- Revocation timing: one observation, never a guarantee, given once in `SKILL.md` (Evidence status). The time from
+- Revocation timing: see [Evidence status](../SKILL.md#evidence-status) for one historical observation. The time from
   revoking to the first refusal depends on the registry, the hosted status document's cache (observed `max-age=300`)
   and the log.

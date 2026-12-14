@@ -1,7 +1,6 @@
 ---
 name: dnsid-gcp-service-extensions
 description: Build, test locally on DNSid Local, deploy, live-test and tear down DNSid verification at a Google Cloud global external Application Load Balancer, using a Service Extensions authorization extension that calls a verifier on Cloud Run. The verifier checks the RFC 9421 signature, the signer's DNSid identity, a mandatory trusted-governance list, C2SP lifecycle state (not revoked) and evidence freshness, and refuses everything else with its own 403; the API accepts the identity only with the verifier's attestation, so a request that bypasses the policy is refused there too. Use when a user wants only approved DNSid agents to reach an API behind a Google Cloud load balancer, or asks about DNSid on Google Cloud, Service Extensions or ext_proc authorization, or agent identity at the Google edge.
-license: Apache-2.0
 compatibility: Requires Node.js 24.22.3+ (24.x), npm, git and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. The local mode needs Docker 24+ and the dnsid CLI. The Google Cloud deployment needs gcloud, Terraform 1.17.2+ (below 2.0), curl, a project with billing enabled and the user's own Application Default Credentials; no Docker (Cloud Build builds the images).
 metadata:
   version: "0.3.3"
@@ -32,9 +31,20 @@ writing code or deploying; the decisions it must settle are in [references/own-a
 
 Use `scripts/test-local.sh` for TypeScript and unit tests, `make test-infra` for the two
 mock-provider stages, and `make verify` for DNSid Local. Only a cloud run can establish
-load-balancer behavior, IAM permissions and policy propagation. Historical results refer to a
-pre-cookbook build (`925c54fe31c3`, November 22, 2026). Record the actual checkout and do
-not promise a revocation time. See [test scope](references/testing.md).
+load-balancer behavior, IAM permissions and policy propagation. Record the actual checkout and
+environment. See [test scope](references/testing.md).
+
+### Evidence status
+
+The November 22, 2026 hosted results are from reference recipe **0.1.3** before the
+cookbook port. In one run the status service recorded the transition to REVOKED at
+19:43:11 UTC. A freshly signed request received HTTP 403 `identity_inactive` at
+19:43:49 UTC on the same deployment. The observed interval was 38 seconds from the
+status transition. There was no continuous polling, so the first possible refusal
+and the delay from the portal action are unknown. This establishes no propagation
+bound. The refusal came from the status check. Log history was unavailable.
+Keep these [historical results](references/acceptance-tests.md) separate from local
+helper tests and any run on the user’s checkout.
 
 ## Two locations
 
@@ -117,6 +127,8 @@ governance IDs to trust, and whether the agents have DNSid identities.
 ### 2. Get the reference and run its local tests
 
 Needs git, Node.js 24.22.3+ (24.x), npm and Terraform 1.17.2+.
+If the checkout lacks Recipe 34, stop and ask for the revision containing it before
+running any recipe commands.
 
 ```sh
 git clone https://github.com/dnsid-ai/dnsid-cookbook
@@ -128,7 +140,7 @@ make test-infra
 The first command inside the recipe installs the pinned dependencies (`npm ci`), type-checks (`npm run typecheck`), and runs the offline verifier and
 origin unit test suites (`npm run test:unit`; no cloud, no credentials, no DNSid account).
 
-To check the two skill helpers, run `node --test "$SKILL_DIR/scripts/helpers.test.mjs"` from the recipe after installation. Set `SKILL_DIR` to the absolute path of this skill. The tests check input handling without credentials or a deployment.
+From the installed recipe, substitute the absolute skill path in `node --test "<skill-directory>/scripts/helpers.test.mjs"`. The tests check input handling without credentials or a deployment.
 
 - **Infrastructure** — `make test-infra` runs formatting, validation and mock-provider tests in temporary copies. It needs access to the pinned providers. Confirm both stages report zero failures.
 - **When it works** the unit tests end with `ℹ fail 0`. Every test must pass; a test that fails once and passes on a
@@ -294,7 +306,9 @@ DEPLOY_OUT=<deploy-out.json> DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its pr
 **When it works** it prints `PASS  allow-trusted …` and `1/1 passed; report: <LIVE_OUT>/report.json` (`LIVE_OUT`
 defaults to `live-out/` beside `DEPLOY_OUT`). By hand, with the same variables and `RECIPE_DIR`, this skill's
 `scripts/sign-request.sh` prints `✓ as expected: 200 with Demo Bank's data, served for <agent>`; with `GET|HEAD <https
-URL>` it signs for that URL instead (the user's own API's) and prints the answer, judging nothing.
+URL>` it signs only for the HTTPS origin in `DEPLOY_OUT` by default. For another origin, obtain
+explicit user confirmation of the scheme, hostname and port before using
+[`--confirm-origin`](references/signing.md).
 
 **`MODE=live` (approval gate)** runs every live case but `deny-revoked`, with `OTHER_AGENT_ID=<another agent>` added
 to the command above. `MODE` is `live` when it is unset. Before asking, tell the user everything it does to the
@@ -372,8 +386,9 @@ Map the evidence to the acceptance criteria in [references/acceptance-tests.md](
 claiming a PASS that didn't run. What an allow does and doesn't guarantee about revocation and evidence freshness is in
 [references/lifecycle-freshness.md](references/lifecycle-freshness.md). Always state the limitations in
 [references/security-and-limitations.md](references/security-and-limitations.md): the API's own attestation check is
-essential (unlike the Lambda@Edge recipe, a request can reach the API without the verifier while a new policy takes
+essential (a request can reach the API without the verifier while a new policy takes
 effect, and anyone who can read the services' configuration or the Terraform state can read the attestation key); replay
 within the 300 s signature window is accepted; only GET and HEAD; log checkpoints live in each verifier instance's
 memory; Demo Bank (or the user's API) does its own authorization; the quick start's self-signed certificate (seven
-days); revocation timing, one observation and never a guarantee, as in the evidence status above.
+days); report any measured revocation interval with its start event and scope. If unmeasured,
+say so. The [historical observation](#evidence-status) is not a guarantee.

@@ -40,7 +40,7 @@ age only. The first refusal after a revocation depends on the registry updating 
 document's cache (observed `max-age=300`), and the log integrating the event and the witnesses cosigning it. The
 integration controls none of those.
 
-The one live observation, never a guarantee and with no propagation bound, is in `SKILL.md` (Evidence status).
+See [Evidence status](../SKILL.md#evidence-status) for a single historical observation and its limits.
 
 ## Telling a revocation from other refusals
 

@@ -2,8 +2,7 @@
 
 Tell the user every item below when reporting a result.
 
-- **The API's attestation check is essential.** Unlike the Lambda@Edge recipe, a request is not always refused before
-  it reaches the origin: while Google applies a new authorization policy, a request can reach the API without the
+- **The API's attestation check is essential.** While Google applies a new authorization policy, a request can reach the API without the
   verifier (below). Demo Bank's own check of the attestation is what keeps it from being served; **an API that replaces
   Demo Bank must make the same check** ([own-api.md](own-api.md), step 1).
 - **What a 403 means.** Every verification denial is the verifier's 403 with a reason code and `Cache-Control:
@@ -41,8 +40,8 @@ attestation.
 - **Self-signed certificate.** The quick start's endpoint uses a certificate issued for its IP address; clients pin it
   (it is in `deploy-out.json` with its SHA-256 fingerprint) rather than skipping verification. Production uses a managed
   certificate on a name. It is valid for seven days: deploy again from nothing to go on.
-- **Revocation** takes effect without a redeploy or a configuration change. Its timing: one observation, never a
-  guarantee and with no propagation bound, in `SKILL.md` (Evidence status).
+- **Revocation** takes effect without a redeploy or a configuration change. See the [historical observation](../SKILL.md#evidence-status).
+  No propagation bound is established.
 - **Secrets.** Terraform state holds the certificate's private key; it stays in `STATE_DIR` (private, outside the
   repository). The local mode's agent keys stay where the `dnsid` CLI writes them. Nothing prints a key, a token or a
   signature value.

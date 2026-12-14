@@ -2,20 +2,19 @@
 
 ## Acceptance criteria EDGE-01 to EDGE-10
 
-Report evidence for each one. Don't mark any criterion verified without evidence you produced or observed. Where the
-original wording names CloudFront, the same criterion applies to the Google Cloud load balancer.
+Report evidence for each one. Don't mark any criterion verified without evidence you produced or observed. The table maps Google Cloud checks to the recipe’s test cases.
 
 | ID | Criterion | Expected | Live cases (`scripts/test-live.sh`) |
 |---|---|---|---|
 | EDGE-01 | Valid signed request from ACTIVE, approved DNSid identity | Accepted and forwarded to protected origin. | `allow-trusted`, `app-account-policy` |
-| EDGE-02 | Missing or invalid request signature | Rejected at CloudFront; origin not invoked. | `deny-unsigned`, `deny-malformed-signature`, `deny-tampered` |
+| EDGE-02 | Missing or invalid request signature | The authorization callout rejects the request before the API runs. | `deny-unsigned`, `deny-malformed-signature`, `deny-tampered` |
 | EDGE-03 | Authenticated caller claims a different DNSid identity | Rejected. | `deny-other-identity` |
 | EDGE-04 | Valid DNSid identity with unapproved governance | Rejected by policy. | `deny-untrusted-governance` |
 | EDGE-05 | DNSid identity is REVOKED | Rejected once fresh lifecycle evidence reflects revocation. | `deny-revoked` (`MODE=revoked`) |
 | EDGE-06 | Missing, expired, or invalid required DNSid/C2SP evidence | Rejected; no fail-open behavior. | `evidence-freshness` (the rejection paths are local tests) |
 | EDGE-07 | Verification service, DNS, or log evidence unavailable | Rejected when required verification cannot be completed. | `deny-verifier-down`, which the report lists under ADD-01 (DNS and log outages are local tests) |
 | EDGE-08 | Request replay or signature expiration | Rejected according to the selected authentication scheme. | `deny-expired-signature`; replay within the window is accepted, the documented limitation, shown by `replay-within-window` (replay prevention is not implemented) |
-| EDGE-09 | CloudFront caching and origin-bypass checks | No unauthorized request reaches the protected API through cache or direct-origin access. | `deny-cache-reuse`, `deny-bypass-*` |
+| EDGE-09 | Load balancer caching and origin-bypass checks | No unauthorized request reaches the protected API through cache or direct-origin access. | `deny-cache-reuse`, `deny-bypass-*` |
 | EDGE-10 | Deploy, verify, and tear down integration | Repeatable process with documented commands and expected results. | `deploy.sh`, `test-live.sh`, `teardown.sh` runs |
 
 The recipe adds QS-01 (the quick start), ADD-01 (403 from the verifier, the load balancer's 500 when it can't
