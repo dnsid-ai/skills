@@ -16,7 +16,7 @@ done | grep .
 
 If the first `node` on `PATH` is listed, use it as it is. If only another folder is listed, put it in front of `PATH`
 on **every** command of the task: your commands may each run in a new shell, so `nvm use` and the like don't last, and
-the recipe's scripts start `node`, `npm` and `npx` themselves. Two forms:
+the recipe's scripts start `node` and `npm` themselves. Two forms:
 
 - one command, a pipe included: `PATH="<bin folder>:$PATH" bash -o pipefail -c 'scripts/deploy.sh 2>&1 | sed …'`;
 - a `for` loop, a background start (`nohup … &`) or several commands, which can't take a prefix: start the same shell

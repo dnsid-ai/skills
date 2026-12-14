@@ -27,8 +27,8 @@ what a report has. See `src/authorize.mjs` and `docs/security-model.md` in the r
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `Not logged in to Vercel` from `deploy.sh` | No CLI login | `npx --yes vercel@65.16.0 login` (or `VERCEL_TOKEN` when automated) |
-| `The Vercel login has no active team` | No team selected | `npx --yes vercel@65.16.0 switch` |
+| `Not logged in to Vercel` from `deploy.sh` | No CLI login | `./node_modules/.bin/vercel login` (or `VERCEL_TOKEN` when automated) |
+| `The Vercel login has no active team` | No team selected | `./node_modules/.bin/vercel switch` |
 | 401, or a redirect to `https://vercel.com/`, with no `X-DNSid-Decision` | Deployment Protection covers production domains | Standard Protection or None for the project |
 | Agents challenged before the middleware | Bot protection in challenge mode | A WAF rule that skips it for the protected routes |
 | `Invalid configuration: … Nothing was created.` from `deploy.sh` | A setting failed validation (empty or reserved `DNSID_TRUSTED_GOVERNANCE`, a pin for an untrusted ID, a value past a cap) | Fix the value with the user; nothing exists to clean up |

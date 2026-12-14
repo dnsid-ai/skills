@@ -2,7 +2,7 @@
 name: dnsid-vercel-middleware
 description: Build, test, deploy and tear down a DNSid verifier in Vercel Routing Middleware (Node.js runtime). It verifies RFC 9421 signed requests, the signer's DNSid identity, a per-route governance trust list, C2SP lifecycle state (ACTIVE) and evidence freshness before Vercel's cache and the API, and refuses everything else with a 403. Use when a user wants only trusted, unrevoked DNSid agents to reach an API on Vercel, or asks about DNSid with Vercel middleware, agent identity on Vercel, or RFC 9421 verification on Vercel.
 license: Apache-2.0
-compatibility: Requires Node.js 24.x at 24.22.1 or later, npm, bash and curl (OpenSSL for the local tests), and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. Deployment needs a Vercel account and the Vercel CLI 65.16.0 (pinned in the recipe, run with npx). Optional - Docker and the dnsid CLI for the DNSid Local end-to-end tests.
+compatibility: Requires Node.js 24.x at 24.22.1 or later, npm, bash and curl (OpenSSL for the local tests), and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. Deployment needs a Vercel account and the Vercel CLI 65.16.0 (pinned in the recipe, run from node_modules/.bin).
 metadata:
   version: "0.2.0"
   integration-version: "0.1.0"
@@ -21,39 +21,13 @@ agents and trust list are their own; nothing here assumes the environment the re
 [references/own-api.md](references/own-api.md) with this workflow, the whole procedure from the questions to the live
 checks, with the step below each of its steps belongs to. After a deployed sample, add them as in step 8.
 
-**Evidence status of the reference (skill 0.2.0, integration 0.1.0):**
+## What counts as evidence
 
-- **Run:** unit tests with real Ed25519 signatures and the SDK's real signature verification (stand-ins for DNSid
-  lookups and log evidence); the SDK's outbound guards against an in-process DNS stub; the deploy and teardown order
-  against a stand-in CLI.
-- **Run live eight times (2026-11-17, three times 2026-11-18, 2026-11-19, twice 2026-11-22, 2026-11-30), each on its
-  own deployment from nothing:** all 23 live cases passed each time, and on all but the 2026-11-19 and 2026-11-30 ones
-  a revoked disposable agent was refused `NOT_ACTIVE` with no redeploy (the fourth only refused the agent revoked
-  before it). No request between a revocation and its check was recorded, so no time to denial. On 2026-11-22
-  (`46d7ce5c86c2`): a fresh agent allowed, revoked and refused on the same deployment, a complete decision record for
-  every request the middleware decided, deployment 26 s, default teardown 6 s keeping 73 records (one observation
-  each). The latest (2026-11-30, the code of `deec2a6026b8`) was the first staged deploy: checked at its own URL,
-  then promoted, working in 66 s with a signed check; 23 of 23 before its updates and after them; an update adding a
-  governance ID and a setting, one removing both (`--remove`), a candidate refused at its own URL and never
-  promoted, and one that failed at the production address, rolled back and checked (step 8); the demo's preflight,
-  17 of 19; teardown, nothing left. No agent was revoked that day: the one revoked on 2026-11-22 was refused
-  `IDENTITY_UNVERIFIED` (its `_dnsid` record withdrawn), not `NOT_ACTIVE`.
-  **Until 2026-11-19 `scripts/test-live.sh` itself exited 3 on every run that read the logs:** it couldn't tie an
-  allowed request to its decision record (fixed that day). On the 2026-11-19 deployment it exited 0, with a complete
-  record for each of the 58 requests the middleware decided; that deployment was also updated in place once (step 8:
-  what that showed and didn't) and torn down by the default teardown (123 decision records kept, 3 s).
-- **Run against DNSid Local (2026-11-19):** the DNSid Local end-to-end tests, 19 of 19 passed (17 of 18 in the first
-  run; the case that failed was restaged, the middleware unchanged). A revoked identity is refused `NOT_ACTIVE` by its
-  status. DNSid Local withdraws a revoked identity's key set (HTTP 410) with the revocation, so with only the status
-  answer held at ACTIVE the refusal is `IDENTITY_UNVERIFIED`; the refusal by the log alone is produced only with the
-  test holding the status and the key set as they were before the revocation. **A revocation only the log shows is
-  not established end to end,** locally or against hosted DNSid: don't say it is.
-- **Not yet run:** a failed promotion and a rollback that fails its own check (stand-in tests only), an update that
-  sets or changes a key pin (no pinned deployment has run), and live interruption and fault exercises (DNS, status or
-  log down). In the user's own deployment, every live case is
-  **not yet tested** until it has run there; never report it as passed from the reference's run.
-- **Known limits:** replay within the signature window is accepted; checkpoints are kept in memory per instance;
-  DNSSEC mode is `auto` by default; GET and HEAD only. Tell the user (step 9).
+Recipe 33 is deploy-only. Offline tests exercise the SDK with fixture identities and simulated
+platform calls. There is no DNSid Local registry harness in this recipe. The November 30, 2026
+Vercel run (`deec2a6026b8`) exercised staged deployment and rollback before the cookbook port.
+Record the actual commit and environment. Local checks do not establish hosted propagation time
+or show what happens if only the log reflects a revocation.
 
 ## Scope of the reference (read before planning)
 
@@ -167,7 +141,10 @@ validated against it. Then install, and copy the skill's scripts in:
 
 ```sh
 npm ci
-cp <skill-dir>/scripts/*.mjs scripts/
+# Use a fresh recipe copy and set SKILL_DIR to this skill's absolute directory.
+for file in serve-local.mjs serve-local.test.mjs sign-request.mjs sign-request.test.mjs; do
+  cp -n "${SKILL_DIR:?Set SKILL_DIR}/scripts/$file" scripts/
+done
 ```
 
 For each agent the user names, verify it **read-only** and read off its governance ID, lifecycle state and evidence age
@@ -182,6 +159,10 @@ under that name. When the user names an organization but no agent yet, carry on:
 is then unchecked until an agent of it is inspected here, before step 7: say so in the plan (step 6).
 
 ### 3. Configure
+
+Leave `DNSID_ALLOWED_HOSTS` unset for `scripts/deploy.sh`, including updates. The staged check
+needs the deployment’s own hostname. For a custom domain, plan the allowed hosts separately
+in Vercel and confirm access after the change.
 
 The required setting is `DNSID_TRUSTED_GOVERNANCE` (comma-separated governance IDs; the middleware has no default,
 and what `deploy.sh` does when it is unset is in [references/configuration.md](references/configuration.md)).
@@ -205,8 +186,7 @@ DNSID_TRUSTED_GOVERNANCE='<governance IDs>' <optional settings> node scripts/ser
 
 ### 5. Test locally
 
-Tell the user first: the pinned Vercel CLI writes its config, telemetry ids and a builder cache under their home
-folder ([references/testing.md](references/testing.md)).
+Use the fresh recipe copy from step 2. See [testing](references/testing.md).
 
 ```sh
 scripts/test-local.sh
@@ -235,7 +215,7 @@ Read [references/deployment.md](references/deployment.md). Then, read-only:
    the `governance ID (gi)` from step 2. That a shortened window is enforced is shown by a unit test
    (`tests/unit/settings.test.mjs`, a 60 s window refusing a signature 120 s old), not yet on a deployment.
 2. the login, team and plan, through deployment.md's `whoami` filter ("Ids out of view"); the user logs in, if needed, with
-   `npx --yes vercel@65.16.0 login` (never ask for a token);
+   `./node_modules/.bin/vercel login` (never ask for a token);
 3. the team's existing projects, so the user sees none of theirs is touched: `project ls`, through the same filters;
 4. ask the user about the team's **Deployment Protection** default (deployment.md, "Before any change").
 
@@ -273,12 +253,15 @@ DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> OTHER_AGENT_ID=<anoth
   a failed case.
 - One request by hand ([references/signing.md](references/signing.md); it exits 0 for any answer, read the status):
   `DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> node scripts/sign-request.mjs --url "https://<project>.vercel.app/api/accounts"`.
+- Set `DNSID_AGENT_ID` and `DNSID_AGENT_KEY_FILE` to the same disposable identity and key file for both revocation checks. The script reads these names in every mode.
 - Revocation, only with a disposable agent and approval to revoke it: `MODE=allow`, revoke it in the portal, then
   `MODE=revoked` once a minute until it is refused `NOT_ACTIVE`, for at most 30 minutes (a stopping rule, not an
   expected time; then stop, report and ask). Note the revocation's and the first refusal's times, or claim no time.
 - Map the results to [references/acceptance-tests.md](references/acceptance-tests.md).
 
 ### 8. Change trust later, or tear down (approval gates)
+
+`make clean` leaves the deployment and its state intact. Preview removal with `scripts/teardown.sh --dry-run`.
 
 - **Change a setting, or add the user's routes after a deployed sample** (a recorded deployment stops `deploy.sh`):
   inspect any new identity (step 2), add any routes (own-api.md), then one of deployment.md's two ways ("Change the

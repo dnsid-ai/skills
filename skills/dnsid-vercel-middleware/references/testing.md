@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Fixture | `npm test` (inside `scripts/test-local.sh` / `make test`) | Node.js 24.x, npm, OpenSSL | decision logic, request shape, routes, configuration, outbound guards, revocation, and assurance; real signatures and the SDK's real signature verification, stand-ins for DNSid. At most **Partial** evidence |
 | Live | `scripts/test-live.sh` | a deployment, an agent and its key file, a second real, ACTIVE agent's domain | everything between the caller and Demo Bank on Vercel |
-| The skill's scripts | `node --test scripts/sign-request.test.mjs scripts/serve-local.test.mjs` (after copying the skill's `scripts/*.mjs` into the clone's `scripts/`) | OpenSSL | `sign-request.mjs` signs a GET and a HEAD that the SDK verifies, sends the path exactly as given, prints of a JSON answer only its marker fields (who refused and the reason code, or the agent answered), prints no key, signature or query, of a redirect only its origin and no body of a redirect or HTML page, refuses bad input before signing, and names why a connection failed; `serve-local.mjs` serves the recipe's middleware and handlers from the upload alone (unsigned and other spellings refused, a signed request answered by Demo Bank, also with the first organization pinned, and refused `IDENTITY_UNVERIFIED` under `DNSID_DNSSEC_MODE=required`, as deployed; its certificate names its curve, so macOS's curl accepts it); its `--check` names a variable the uploaded code reads that a deployment won't set, and prints the effective settings and fails on an invalid setting or an unknown `DNSID_` variable, code outside the upload or another handler form, and a port in use stops it with a plain message |
+| The skill's scripts | `node --test scripts/sign-request.test.mjs scripts/serve-local.test.mjs` (after copying the four helpers from step 2 into the clone's `scripts/`) | OpenSSL | `sign-request.mjs` signs a GET and a HEAD that the SDK verifies, sends the path exactly as given, prints of a JSON answer only its marker fields (who refused and the reason code, or the agent answered), prints no key, signature or query, of a redirect only its origin and no body of a redirect or HTML page, refuses bad input before signing, and names why a connection failed; `serve-local.mjs` serves the recipe's middleware and handlers from the upload alone (unsigned and other spellings refused, a signed request answered by Demo Bank, also with the first organization pinned, and refused `IDENTITY_UNVERIFIED` under `DNSID_DNSSEC_MODE=required`, as deployed; its certificate names its curve, so macOS's curl accepts it); its `--check` names a variable the uploaded code reads that a deployment won't set, and prints the effective settings and fails on an invalid setting or an unknown `DNSID_` variable, code outside the upload or another handler form, and a port in use stops it with a plain message |
 | The user's routes, locally | `scripts/serve-local.mjs` and the checks in `references/own-api.md` step 6 | OpenSSL | the user's routes behind the real middleware, with a stand-in DNSid agent: not a real identity, nor Vercel's own handling of a path |
 
 ## Local (no account)
@@ -67,8 +67,7 @@ follow one same-host HTTPS platform redirect and judge its destination; no other
 
 ## Rules for agents
 
-- A skipped suite isn't a passing one: report it skipped, with the reason it printed
-  (`SKIPPED: the DNSid Local suite did not run: …`).
+- A skipped suite isn't a passing one: report it skipped, with the reason it printed.
 - Never change an oracle or an expected code to match a weaker answer. A different refusal code than expected is a
   finding to investigate, even though it is still a 403.
 - A 403 is never evidence that an allowed request works: `allow-trusted` needs Demo Bank's 200.

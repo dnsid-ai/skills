@@ -3,7 +3,7 @@
 ## Acceptance criteria EDGE-01 to EDGE-10
 
 Report evidence for each one. Don't mark a criterion verified without evidence produced or observed in the user's
-deployment. "Local" is `scripts/test-local.sh` (fixture tests, and the DNSid Local tests when it runs); "live" is
+deployment. "Local" is `scripts/test-local.sh` (fixture tests only); "live" is
 `scripts/test-live.sh` ([testing.md](testing.md) has each case's oracle).
 
 | ID | Criterion | Expected | On Vercel | Live cases |

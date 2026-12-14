@@ -9,12 +9,12 @@ only after the user's explicit approval (SKILL.md, guardrail 7).
 1. Show the effective settings with `node infra/vercel.mjs check` (SKILL.md step 6; no login needed), so the user
    sees them before approving. `deploy.sh` runs the same check before anything is created, but only the user can tell
    whether a well-formed ID is the right one.
-2. `npx --yes vercel@65.16.0 login` (once, by the user). The team active in that login is where everything is created;
-   `npx --yes vercel@65.16.0 switch` changes it. Never ask for a token in the conversation; in automation the CLI reads
+2. `./node_modules/.bin/vercel login` (once, by the user). The team active in that login is where everything is created;
+   `./node_modules/.bin/vercel switch` changes it. Never ask for a token in the conversation; in automation the CLI reads
    `VERCEL_TOKEN` from the environment.
 3. Read-only checks, through the filters in "Ids out of view" below (they keep the team, project and deployment ids
-   out of what you read): `npx --yes vercel@65.16.0 whoami --json` (in `team` the team deployed to, as `infra/vercel.mjs`
-   reads it; the filter prints only `team.slug` and `team.plan`), and `npx --yes vercel@65.16.0 project ls` (the team's existing
+   out of what you read): `./node_modules/.bin/vercel whoami --json` (in `team` the team deployed to, as `infra/vercel.mjs`
+   reads it; the filter prints only `team.slug` and `team.plan`), and `./node_modules/.bin/vercel project ls` (the team's existing
    projects, so the user can see nothing of theirs is touched).
 4. Ask about the team's **Deployment Protection** default. If it covers production domains, `deploy.sh` stops on a
    401 ("Vercel answered 401 before the middleware"), or after 5 minutes on a 302 to `https://vercel.com/` ("No 403
@@ -26,10 +26,10 @@ only after the user's explicit approval (SKILL.md, guardrail 7).
 (SKILL.md, guardrail 6). Run them through these filters, and name the team by its slug and the project by its name or
 address:
 
-- the login, team and plan: `npx --yes vercel@65.16.0 whoami --json | node -e 'const w=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(w.loggedIn===false?"not logged in":"team: "+(w.team?.slug??"(none)")+", plan: "+(w.team?.plan??"(not shown)"))'`
+- the login, team and plan: `./node_modules/.bin/vercel whoami --json | node -e 'const w=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(w.loggedIn===false?"not logged in":"team: "+(w.team?.slug??"(none)")+", plan: "+(w.team?.plan??"(not shown)"))'`
   (`team.slug` is the team deployed to, as `infra/vercel.mjs` reads it, and `team.plan` its plan: it printed
   `plan: pro` on the reference's team, 2026-11-19; no other value has been seen);
-- the team's projects: `bash -o pipefail -c 'npx --yes vercel@65.16.0 project ls 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`;
+- the team's projects: `bash -o pipefail -c './node_modules/.bin/vercel project ls 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`;
 - any other command: `bash -o pipefail -c '<command> 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`,
   which keeps the command's exit code;
 - the address: `node -p 'require("./.deploy/deploy.json").endpoint'`; never print `.deploy/` files whole (they record
