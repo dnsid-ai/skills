@@ -2,7 +2,7 @@
 // Checks the policy infra/main.tf will write to the Config Store, before any deploy: it reads the `policy` map in
 // main.tf's `locals` (what an apply writes to the policy slot it writes, both slots from nothing: each slot's
 // `fastly_configstore_entries` takes `local.slot_entries`) and the verifier's `origin` backend, fills in what Terraform
-// would (the trusted governance input as infra/policy.tf cleans it, the restricted governance's default, the
+// would (the trusted governance input as infra/policy.tf cleans it, the restricted input or its default, the
 // edgecompute.app names with a placeholder suffix), and runs the recipe's own policy loader (src/verifier/config.js)
 // on them. Run it from the recipe directory after `npm ci`:
 //   DNSID_TRUSTED_GOVERNANCE='<ids>' node <skill-directory>/scripts/check-policy.mjs [--tf infra/main.tf]
@@ -63,10 +63,10 @@ export function layoutProblems(mainTf) {
 }
 
 /** The entries Terraform would write, from main.tf's text; an expression it can't evaluate is reported, not guessed. */
-export function policyEntries(mainTf, variablesTf, trustedGovernance) {
+export function policyEntries(mainTf, variablesTf, trustedGovernance, restrictedGovernance) {
   const layout = layoutProblems(mainTf);
   const body = localMap(mainTf, "policy") ?? "";
-  const restricted = /variable "restricted_governance" \{[\s\S]*?default\s*=\s*"([^"]*)"/.exec(variablesTf)?.[1];
+  const restricted = restrictedGovernance ?? /variable "restricted_governance" \{[\s\S]*?default\s*=\s*"([^"]*)"/.exec(variablesTf)?.[1];
   const clean = value => value?.replaceAll(" ", "").split(",").filter(Boolean).join(",");
   // local.origin_host as main.tf's locals block has it, the suffix a placeholder.
   const localOrigin = /\nlocals \{[\s\S]*?\n\s*origin_host\s*=\s*"([^"$]*(\$\{local\.suffix\}[^"$]*)?)"/.exec(mainTf)?.[1];
@@ -133,7 +133,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(2);
   });
   const governance = process.env.DNSID_TRUSTED_GOVERNANCE || "dnsid-sandbox.io";
-  const { entries, unknown, input, origin, missing, localOrigin, layout } = policyEntries(readFileSync(values.tf, "utf8"), readFileSync(path.join(path.dirname(values.tf), "variables.tf"), "utf8"), governance);
+  const { entries, unknown, input, origin, missing, localOrigin, layout } = policyEntries(readFileSync(values.tf, "utf8"), readFileSync(path.join(path.dirname(values.tf), "variables.tf"), "utf8"), governance, process.env.TF_VAR_restricted_governance);
   const out = { entries, problems: [...layout, ...unknown.map(u => `can't evaluate ${u}: use a quoted string or one of the quick start's values`)] };
   // With no policy map there is nothing to load or to compare the origin with: its absence is the one problem to fix.
   if (Object.keys(entries).length === 0 && layout.length > 0) {

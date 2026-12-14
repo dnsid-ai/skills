@@ -7,7 +7,6 @@ description: >-
   every piece of evidence through dynamic backends bound to addresses it validated, and fails closed with 403. Use
   when a user wants agent identity checks at the Fastly edge, asks about DNSid on Fastly Compute, RFC 9421
   verification in Compute JavaScript, or protecting an origin behind Fastly from unverified agents.
-license: Apache-2.0
 compatibility: >-
   Requires Node.js ^22.23.4 or ^24.22.1, npm, git, Terraform 1.7+, curl, OpenSSL (not LibreSSL) and the DNSid SDK
   @dnsid-ai/* 0.37.x with @fastly/js-compute 4.2.0. Deploying needs the Fastly CLI, the user's `fastly auth login` and
@@ -124,6 +123,9 @@ account. Anything but Demo Bank is design work: follow [references/own-api.md](r
 
 ### 2. Get the reference and inspect identities
 
+Check that the selected revision contains `recipes/35-fastly-compute/` before installing.
+If absent, stop and ask for a checkout containing Recipe 35. Do not reconstruct it.
+
 ```sh
 git clone https://github.com/dnsid-ai/dnsid-cookbook
 cd dnsid-cookbook/recipes/35-fastly-compute && npm ci --no-audit --no-fund && node scripts/build.mjs
@@ -160,10 +162,13 @@ The policy is the Config Store's ([references/configuration.md](references/confi
 - **`/internal`** ships refusing everyone (`restricted.dnsid-edge.invalid`): keep it so. The live denial case
   (EDGE-04) needs the agent refused there; `check-policy.mjs` reports a rename or an admitting `/internal`.
 
-After every edit, and before steps 4 and 5, with the value to deploy:
+After every edit and before steps 4 and 5, supply the intended trust lists. For a fresh
+deployment the checker uses the Terraform default for `/internal` when the variable is
+absent. On updates the deployment can retain existing lists. The checker reads no remote
+state, so pass both effective values explicitly on the same command line:
 
 ```sh
-DNSID_TRUSTED_GOVERNANCE='<ids>' node <skill-directory>/scripts/check-policy.mjs
+DNSID_TRUSTED_GOVERNANCE='<ids>' TF_VAR_restricted_governance='<internal-ids>' node "<skill-directory>/scripts/check-policy.mjs"
 ```
 
 It runs the recipe's policy loader on the entries `infra/main.tf` will write, resolved as Terraform would, and checks
@@ -181,11 +186,11 @@ d="${XDG_CACHE_HOME:-$HOME/.cache}/dnsid-fastly-compute/tf-validate"; TF_DATA_DI
 
 ### 4. Test locally
 
-Run from the recipe directory. Set `SKILL_DIR` to the absolute path to this installed skill.
+Run from the recipe directory. Substitute the absolute path of this installed skill for `<skill-directory>`.
 
 ```sh
 scripts/test-local.sh
-node --test "${SKILL_DIR:?Set SKILL_DIR}"/scripts/*.test.mjs
+node --test "<skill-directory>"/scripts/*.test.mjs
 ```
 
 Check failures and skipped suites separately. The recipe exercises its own fixtures and simulated

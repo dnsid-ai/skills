@@ -8,6 +8,8 @@ import { execFileSync } from "node:child_process";
 import dns from "node:dns";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import https from "node:https";
+import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -89,6 +91,24 @@ describe("the diagnostic's connection-bound client", { timeout: 30_000 }, () => 
     } finally {
       dns.lookup = original;
     }
+  });
+
+  test("an unread body pauses the source, resumes on demand and destroys it on cancellation", async () => {
+    const source = Object.assign(new PassThrough(), { headers: {}, statusCode: 200 });
+    function request(_options, callback) {
+      return Object.assign(new PassThrough(), { end() { callback(source); } });
+    }
+    const response = await boundFetch("https://evidence.test/", { backend: backend("127.0.0.1:443") }, { request });
+    source.write("first");
+    await setImmediate();
+    assert.ok(source.isPaused());
+    source.write("second");
+    assert.ok(source.readableLength > 0);
+    const reader = response.body.getReader();
+    assert.equal(Buffer.from((await reader.read()).value).toString(), "first");
+    assert.equal(Buffer.from((await reader.read()).value).toString(), "second");
+    await reader.cancel();
+    assert.ok(source.destroyed);
   });
 
   test("a certificate that isn't for the name is refused", async () => {

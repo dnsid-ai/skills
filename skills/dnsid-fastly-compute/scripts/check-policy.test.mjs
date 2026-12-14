@@ -65,9 +65,12 @@ resource "fastly_service_compute" "verifier" {
 `;
 
 /** The check's exit code and JSON for one main.tf (the recipe's own with no file given), run from the recipe directory. */
-function run(tf, governance = "dnsid-sandbox.io") {
+function run(tf, governance = "dnsid-sandbox.io", restricted) {
+  const env = { ...process.env, DNSID_TRUSTED_GOVERNANCE: governance };
+  if (restricted === undefined) delete env.TF_VAR_restricted_governance;
+  else env.TF_VAR_restricted_governance = restricted;
   try {
-    return { code: 0, ...JSON.parse(execFileSync(process.execPath, [script, ...(tf ? ["--tf", tf] : [])], { env: { ...process.env, DNSID_TRUSTED_GOVERNANCE: governance }, stdio: ["ignore", "pipe", "pipe"] })) };
+    return { code: 0, ...JSON.parse(execFileSync(process.execPath, [script, ...(tf ? ["--tf", tf] : [])], { env, stdio: ["ignore", "pipe", "pipe"] })) };
   } catch (error) {
     assert.ok(String(error.stdout).trim().startsWith("{"), `the check printed no result: ${String(error.stderr).trim().split("\n")[0]}`);
     return { code: error.status, ...JSON.parse(error.stdout) };
@@ -75,9 +78,9 @@ function run(tf, governance = "dnsid-sandbox.io") {
 }
 
 /** The check on a main.tf with this text. */
-function checkText(tf, governance) {
+function checkText(tf, governance, restricted) {
   writeFileSync(path.join(dir, "main.tf"), tf);
-  return run(path.join(dir, "main.tf"), governance);
+  return run(path.join(dir, "main.tf"), governance, restricted);
 }
 
 function check(edits, governance = "dnsid-sandbox.io") {
@@ -137,34 +140,47 @@ describe("the policy check", () => {
     assert.match(out.problems.join("\n"), /feeds trusted\.v1, not trusted\.accounts: renaming the protected route isn't supported/);
   });
 
+  test("a restricted governance override can open /internal despite the Terraform default", () => {
+    const value = " team.example.org, ,other.example.org ";
+    const out = checkText(reference, "gov.example", value);
+    assert.equal(out.code, 1);
+    assert.equal(out.entries["trusted.internal"], "team.example.org,other.example.org");
+    assert.deepEqual(out.refuses_everyone, []);
+    assert.match(out.problems.join("\n"), /trusted\.internal admits agents/);
+    const raw = checkText(reference.replace("local.trusted_internal", "var.restricted_governance"), "gov.example", "team.example.org");
+    assert.equal(raw.entries["trusted.internal"], "team.example.org");
+    assert.equal(raw.code, 1);
+    assert.equal(checkText(reference, "gov.example", "").code, 1);
+  });
+
   test("a /internal that admits agents is reported: the live tests need it to refuse the demo agent", () => {
-    const out = check([['"trusted.internal" = local.trusted_internal', '"trusted.internal" = "partner-org.net"']], "gov.example");
+    const out = check([['"trusted.internal" = local.trusted_internal', '"trusted.internal" = "partner.example.org"']], "gov.example");
     assert.equal(out.code, 1);
     assert.match(out.problems.join("\n"), /trusted\.internal admits agents: .*EDGE-04/);
   });
 
   test("another admitting route: refused with Demo Bank, which answers 404 there; with the user's API it loads, the deploy input feeding only /accounts", () => {
-    const reports = [ROUTES, '"routes" = "accounts,reports,internal"\n    "trusted.reports" = "acme-bank.net,partner-org.net"'];
-    const bank = check([reports], "gov-a.net");
+    const reports = [ROUTES, '"routes" = "accounts,reports,internal"\n    "trusted.reports" = "bank.example.net,partner.example.org"'];
+    const bank = check([reports], "gov-a.example.net");
     assert.equal(bank.code, 1);
     assert.match(bank.problems.join("\n"), /\/reports admits agents, but Demo Bank answers only \/accounts and \/internal/);
-    const out = check([reports, ...own("api.acme-bank.net")], "gov-a.net");
+    const out = check([reports, ...own("api.bank.example.net")], "gov-a.example.net");
     assert.deepEqual([out.code, out.deploy_input_feeds, out.routes.map(r => r.trusted.map(t => t.governanceId).join(","))],
-      [0, "/accounts", ["gov-a.net", "acme-bank.net,partner-org.net", "restricted.dnsid-edge.invalid"]]);
+      [0, "/accounts", ["gov-a.example.net", "bank.example.net,partner.example.org", "restricted.dnsid-edge.invalid"]]);
   });
 
   test("the origin is read from main.tf: local.origin_host changed is a problem, not Demo Bank", () => {
-    const out = check([['origin_host = "dnsid-demo-bank-${local.suffix}.edgecompute.app"', 'origin_host = "api.acme-bank.net"']], "acme-bank.net");
+    const out = check([['origin_host = "dnsid-demo-bank-${local.suffix}.edgecompute.app"', 'origin_host = "api.bank.example.net"']], "bank.example.net");
     assert.equal(out.code, 1);
     assert.notEqual(out.origin, "Demo Bank (the reference's origin)");
-    assert.match(out.problems.join("\n"), /local\.origin_host is api\.acme-bank\.net, not Demo Bank's own name/);
+    assert.match(out.problems.join("\n"), /local\.origin_host is api\.bank\.example\.net, not Demo Bank's own name/);
   });
 
   test("the user's API with DNSID_TRUSTED_GOVERNANCE unset: refused, since the sandbox default is Demo Bank's only; given, it loads", () => {
-    const unset = check(own("api.acme-bank.net"), "");
-    assert.deepEqual([unset.code, unset.origin], [1, "the user's API: api.acme-bank.net"]);
-    assert.match(unset.problems.join("\n"), /DNSID_TRUSTED_GOVERNANCE is unset: the sandbox default \(every dnsid-sandbox\.io agent\) is for Demo Bank only, and scripts\/deploy\.sh refuses it for api\.acme-bank\.net\. DNSid shows who an agent is; which agents the API admits is its owner's choice/);
-    assert.equal(check(own("api.acme-bank.net"), "acme-partners.net").code, 0, "given explicitly");
+    const unset = check(own("api.bank.example.net"), "");
+    assert.deepEqual([unset.code, unset.origin], [1, "the user's API: api.bank.example.net"]);
+    assert.match(unset.problems.join("\n"), /DNSID_TRUSTED_GOVERNANCE is unset: the sandbox default \(every dnsid-sandbox\.io agent\) is for Demo Bank only, and scripts\/deploy\.sh refuses it for api\.bank\.example\.net\. DNSid shows who an agent is; which agents the API admits is its owner's choice/);
+    assert.equal(check(own("api.bank.example.net"), "partners.example.net").code, 0, "given explicitly");
     assert.deepEqual([check([], "").code, check([], "").warnings], [0, []], "not with Demo Bank, the quick start's sample");
   });
 
@@ -199,14 +215,16 @@ describe("the policy check", () => {
   }
 
   test("an own origin with the entry and all four backend fields edited together loads", () => {
-    const out = check(own("api.acme-bank.net"), "acme-bank.net");
-    assert.deepEqual([out.code, out.problems, out.warnings], [0, [], []]);
+    const out = check(own("api.bank.example.net"), "bank.example.net");
+    assert.deepEqual([out.code, out.problems], [0, []]);
+    assert.deepEqual(out.warnings.map(w => w.split(",")[0]).sort(),
+      ["origin_host is api.bank.example.net", "trusted.accounts trusts bank.example.net"]);
   });
 
   for (const [name, edits] of [
-    ["the entry edited but not the backend", [[ORIGIN, '"origin_host" = "api.acme-bank.net"']]],
-    ["the backend edited but not the entry", own("api.acme-bank.net").slice(1)],
-    ["one backend field left on Demo Bank", own("api.acme-bank.net").slice(0, 4)]
+    ["the entry edited but not the backend", [[ORIGIN, '"origin_host" = "api.bank.example.net"']]],
+    ["the backend edited but not the entry", own("api.bank.example.net").slice(1)],
+    ["one backend field left on Demo Bank", own("api.bank.example.net").slice(0, 4)]
   ]) {
     test(`${name}: reported`, () => {
       const out = check(edits);
@@ -224,24 +242,25 @@ describe("the policy check", () => {
   });
 
   test("placeholder names in an admitting list or as the origin are warned about; a route that refuses everyone isn't", () => {
-    const clean = check(own("orders-origin.example.net"), "acme-bank.net,partner.example,stub.invalid");
+    const clean = check(own("orders-origin.example.net"), "bank.example.net,partner.example,stub.invalid");
     assert.equal(clean.code, 0);
     assert.deepEqual(clean.warnings.map(w => w.split(",")[0]), [
-      "trusted.accounts trusts partner.example", "trusted.accounts trusts stub.invalid", "origin_host is orders-origin.example.net"]);
+      "trusted.accounts trusts bank.example.net", "trusted.accounts trusts partner.example", "trusted.accounts trusts stub.invalid", "origin_host is orders-origin.example.net"]);
     assert.ok(!clean.warnings.some(w => w.includes("trusted.internal")));
     assert.deepEqual(clean.refuses_everyone, ["/internal"]);
   });
 
   test("a route nobody may read, added beside the reference's, is reported as refusing everyone and not warned about", () => {
-    const out = check([[ROUTES, '"routes" = "accounts,suppliers,internal"\n    "trusted.suppliers" = "nobody.dnsid-edge.invalid"']], "acme-bank.net");
-    assert.deepEqual([out.code, out.warnings, out.refuses_everyone, out.deploy_input_feeds], [0, [], ["/suppliers", "/internal"], "/accounts"]);
+    const out = check([[ROUTES, '"routes" = "accounts,suppliers,internal"\n    "trusted.suppliers" = "nobody.dnsid-edge.invalid"']], "bank.example.net");
+    assert.deepEqual([out.code, out.refuses_everyone, out.deploy_input_feeds], [0, ["/suppliers", "/internal"], "/accounts"]);
+    assert.deepEqual(out.warnings.map(w => w.split(",")[0]), ["trusted.accounts trusts bank.example.net"]);
   });
 
   test("a pinned quoted literal keeps its pin, and a trailing comment is ignored", () => {
     const pin = `${"Ab_-".repeat(10)}xyE`;
-    const out = check([[ROUTES, `"routes" = "accounts,reports,internal"\n    "trusted.reports" = "acme-bank.net#${pin}" # the partner's pinned key`], ...own("api.acme-bank.net")], "gov-a.net");
+    const out = check([[ROUTES, `"routes" = "accounts,reports,internal"\n    "trusted.reports" = "bank.example.net#${pin}" # the partner's pinned key`], ...own("api.bank.example.net")], "gov-a.example.net");
     assert.equal(out.code, 0, JSON.stringify(out.problems));
-    assert.deepEqual(out.routes[1].trusted, [{ governanceId: "acme-bank.net", entityKeyThumbprints: [pin] }]);
+    assert.deepEqual(out.routes[1].trusted, [{ governanceId: "bank.example.net", entityKeyThumbprints: [pin] }]);
   });
 
   test("an expression it can't evaluate is reported", () => {

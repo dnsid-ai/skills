@@ -6,6 +6,7 @@
 // configured names, fetched as they are.
 import https from "node:https";
 import tls from "node:tls";
+import { Readable } from "node:stream";
 
 /** "93.184.215.14:443" or "[2001:db8::1]:443" → { address, port }. */
 export function parseTarget(target) {
@@ -42,17 +43,12 @@ export function boundFetch(url, init, { request = https.request, ca } = {}) {
       res.pause();
       const headers = new Headers();
       for (const [k, v] of Object.entries(res.headers)) for (const value of [v].flat()) headers.append(k, value);
-      const body = new ReadableStream({
-        start(controller) {
-          res.on("data", chunk => controller.enqueue(new Uint8Array(chunk)));
-          res.on("end", () => controller.close());
-          res.on("error", error => controller.error(error));
-          res.resume();
-        },
-        cancel() { res.destroy(); }
-      });
-      const nullBody = res.statusCode === 204 || res.statusCode === 304 || init.method === "HEAD";
-      resolve(new Response(nullBody ? null : body, { status: res.statusCode, headers }));
+      // Bound read-ahead to one chunk. The adapter pauses the response when
+      // the reader falls behind and destroys it on cancellation.
+      const nullBody = [204, 205, 304].includes(res.statusCode) || init.method === "HEAD";
+      const body = nullBody ? null : Readable.toWeb(res, { strategy: { highWaterMark: 1 } });
+      if (nullBody) res.resume();
+      resolve(new Response(body, { status: res.statusCode, headers }));
     });
     req.on("timeout", () => req.destroy(new Error("bound fetch: timed out")));
     req.on("error", reject);

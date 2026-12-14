@@ -17,6 +17,11 @@ description: >-
 
 # DNSid protocol
 
+For edge verification, use the installed platform skill when available:
+`dnsid-vercel-middleware` for Vercel, `dnsid-gcp-service-extensions` for Google Cloud
+Service Extensions or `dnsid-fastly-compute` for Fastly. Otherwise, check the
+recipe catalog in `dnsid-integrations`.
+
 DNSid gives an AI agent an identity that anyone can verify with public DNS and
 HTTPS. The agent's name is a domain (an FQDN). The organization that is
 responsible for the agent (the **accountable entity**) signs a TXT record at
