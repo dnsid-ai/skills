@@ -3,12 +3,15 @@
 Read this file before you adapt a recipe, so that you copy
 from the right files. Paths are relative to the cookbook repo. Before you
 point the user at a recipe, check that its directory exists. `INDEX.md` also
-lists ideas that have no directory yet.
+lists ideas that have no directory yet. The edge entries below are conditional.
+Check for each platform’s installed `SKILL.md` before using it. If absent,
+follow the recipe README in the selected cookbook revision.
 
 ## Contents
 
 - Runnable on DNSid Local
-- Deploy-only (AWS plus a hosted DNSid issuer)
+- Isolated local mode awaiting clean-start validation
+- Deploy-only recipes
 - Examples in the SDK repos
 - Running a recipe
 
@@ -82,7 +85,26 @@ check. Use this recipe as the template for any Python agent framework
 (CrewAI, Strands, the OpenAI Agents SDK, and others). Swap the framework
 glue and keep `ingress.py` and `egress.py`.
 
-## Deploy-only (AWS plus a hosted DNSid issuer)
+## Isolated local mode awaiting clean-start validation
+
+### 34 — Google Cloud Service Extensions (`recipes/34-gcp-service-extensions/`)
+
+Use `dnsid-gcp-service-extensions` for the verification callout and origin attestation.
+The local harness uses private state. A complete `make verify` from a clean
+start remains unverified. Its `make clean` resets only that isolated environment
+and leaves `~/.dnsid-local` alone. Testing the load balancer requires Google Cloud.
+
+## Deploy-only recipes
+
+Check each directory in the selected cookbook revision before use. Local tests
+cover fixtures and simulated deployments. Hosted verification needs a provider account.
+
+- **33** `recipes/33-vercel-routing-middleware/` — Use `dnsid-vercel-middleware`
+  for Node.js Routing Middleware, per-route trust and the protected API.
+- **35** `recipes/35-fastly-compute/` — Use `dnsid-fastly-compute` for the Compute
+  verifier, configuration and evidence transport. Check the CPU limit on the target plan.
+
+### AWS
 
 These recipes show patterns for Amazon Bedrock AgentCore. They need an AWS
 account and a hosted DNSid identity, so they do not run on DNSid Local. Read them for the
@@ -107,6 +129,10 @@ too much and you only need the smallest working call.
 
 ## Running a recipe
 
+Use this sequence only when the recipe supports DNSid Local. For deploy-only
+recipes, follow the platform skill and the recipe’s README for offline tests
+and deployment prerequisites.
+
 ```bash
 git clone https://github.com/dnsid-ai/dnsid-cookbook && cd dnsid-cookbook/recipes/<recipe>
 make bootstrap   # starts DNSid Local and provisions the recipe's identities
@@ -118,7 +144,7 @@ make clean       # stops DNSid Local (see below)
 Most recipes (01, 06b, 12, 31) use the user's **shared** DNSid Local
 (`~/.dnsid-local`), and their `make clean` runs `dnsid local down`. That
 stops the network for every other project too, although it keeps the
-state. Recipe 29 is isolated, using `--state .dnsid-local`. Read the
+state. Recipes 29 and 34 use isolated state. Recipe 29 uses `--state .dnsid-local`. Read the
 Makefile before you run `clean`, and tell the user when it will touch shared
 state.
 
@@ -126,4 +152,4 @@ The prerequisites are Docker, `make`, the `dnsid` CLI, and the language
 toolchain. Python recipes use `uv`.
 
 To add a new recipe, copy `RECIPE_TEMPLATE.md` and follow `CONTRIBUTING.md`.
-A recipe ships only when `make verify` passes from a clean state.
+For a DNSid Local recipe, verify a clean start before claiming an end-to-end pass.

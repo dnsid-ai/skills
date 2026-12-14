@@ -24,8 +24,8 @@ sends and receives traffic:
   sending.
 - **Inbound:** verify every caller before a handler or tool runs.
 
-Everything runs on public DNS and HTTPS, needs no account, and can be tested
-end to end on DNSid Local.
+The local examples use DNSid Local without a provider account. Hosted edge
+verification needs a provider account. Check each recipe’s prerequisites.
 
 ## Choose the path
 
@@ -37,11 +37,10 @@ end to end on DNSid Local.
 | An **HTTP API or webhook receiver** | SDK inbound verification and an allowlist | Cookbook recipe 06b (Go), dnsid-sdk references | Yes |
 | A **gateway or IAM that expects JWTs** | DNSid OIDC tokens | Recipe 29 (Go, local). Recipes 07, 07b, 28, and 30 (AgentCore) | 29: yes. The AgentCore recipes need AWS and a hosted DNSid issuer. |
 | **MCP** | Verify the server's domain before connecting. Have the server verify signed HTTP. | No shipped recipe. Plugin: `DNSID_MCP_SERVER_DOMAINS` | Pattern only, see below |
-| **Edge or CDN** (Workers, Lambda@Edge, Fastly, Vercel, …) | Verify at the edge with Web Crypto and bounded caches | No shipped recipe | Pattern only, see below |
+| **Edge or CDN** | Check the platform skill and cookbook checkout below | Vercel 33, Google Cloud Service Extensions 34, Fastly Compute 35 | 34 has an isolated harness. Clean startup is unverified. |
 | **Crawlers and bots** | The Web Bot Auth profile | `examples/webbotauth` in each SDK | Yes |
 
-Recipes live in https://github.com/dnsid-ai/dnsid-cookbook. Each runnable
-recipe has `make bootstrap`, `make run`, `make verify`, and `make clean`.
+Recipes live in https://github.com/dnsid-ai/dnsid-cookbook. For DNSid Local, check the recipe’s Makefile for `make bootstrap`, `make run`, `make verify`, and `make clean`.
 Most of them share the user's DNSid Local, and their `clean` target stops it.
 `references/recipes.md` lists what each recipe shows and which files to copy
 from. Read it before you adapt one. The cookbook index also lists planned
@@ -176,9 +175,19 @@ No recipe or published server ships for MCP yet.
   and authorize tools on the verified caller domain.
 - Stdio servers have no network peer, so DNSid does not apply to them.
 
-## Edge and CDN (pattern)
+## Edge and CDN
 
-No recipe ships for this yet.
+Check the installed skills and the recipe directories in [the catalog](references/recipes.md)
+first. Each integration ships separately. Use a mapping below only if both
+`skills/<skill-name>/SKILL.md` and its cookbook directory exist. If the skill
+is missing, use the recipe README. If the recipe is missing, report that
+it is unavailable in this checkout.
+
+- **Vercel Routing Middleware** — Recipe 33 and `dnsid-vercel-middleware` use the Node.js runtime before the cache.
+- **Google Cloud Service Extensions** — Recipe 34 and `dnsid-gcp-service-extensions` use a Cloud Run callout and an origin attestation check.
+- **Fastly Compute** — Recipe 35 and `dnsid-fastly-compute` use the Compute verifier and a separate origin. Check the plan’s CPU budget before recommending deployment.
+
+For platforms without a matching recipe, consider these design constraints:
 
 - Verify at the edge with Web Crypto (Ed25519 and P-256) and reject before
   the request reaches the origin. The TypeScript SDK core does not depend on

@@ -18,6 +18,10 @@ description: >-
 
 # DNSid SDKs
 
+For edge verification, check the recipe catalog in `dnsid-integrations`.
+Use a platform skill only after checking that its `SKILL.md` is installed
+and its recipe exists in the selected cookbook revision.
+
 There are three open-source SDKs (Apache-2.0). They have the same surface and
 are packaged differently. The Go module is the reference implementation of
 the protocol. Each SDK does the following:
