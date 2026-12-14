@@ -135,7 +135,7 @@ describe("the diagnostic's connection-bound client", { timeout: 30_000 }, () => 
   });
 
   test("the target must be an address literal, never a name to resolve", () => {
-    assert.deepEqual(parseTarget("93.184.215.14:443"), { address: "93.184.215.14", port: 443 });
+    assert.deepEqual(parseTarget("192.0.2.1:443"), { address: "192.0.2.1", port: 443 });
     assert.deepEqual(parseTarget("[2001:db8::1]:443"), { address: "2001:db8::1", port: 443 });
     assert.throws(() => parseTarget("evidence.test:443"), /isn't an address/);
   });

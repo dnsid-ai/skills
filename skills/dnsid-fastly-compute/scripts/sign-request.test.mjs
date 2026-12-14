@@ -50,7 +50,7 @@ const b64 = s => Buffer.from(s, "base64");
 describe("the sign-one-request helper", { timeout: 30_000 }, () => {
   test("signs @method, @authority and @target-uri with created and the agent's keyid, verifiable with its public key", async () => {
     const url = "https://edge.example/accounts?b=2&a=1";
-    const request = await signedRequest({ recipe, agent: "agent.example", keyFile, url });
+    const request = await signedRequest({ recipe, agent: "agent.example", keyFile, url, confirmed: "https://edge.example" });
     const input = request.headers.get("signature-input");
     const params = /^sig1=(.*)$/.exec(input)[1];
     assert.match(params, /^\("@method" "@authority" "@target-uri"\);/);
@@ -64,11 +64,30 @@ describe("the sign-one-request helper", { timeout: 30_000 }, () => {
   });
 
   test("only GET or HEAD over https, with an agent, a key file and a URL", () => {
-    const ok = ["--agent", "a.example", "--key-file", keyFile, "--url", "https://edge.example/accounts"];
+    const ok = ["--confirm-origin", "https://edge.example", "--agent", "a.example", "--key-file", keyFile, "--url", "https://edge.example/accounts"];
     assert.equal(checkArgs([...ok, "--method", "head"]).method, "HEAD");
     assert.throws(() => checkArgs([...ok, "--method", "POST"]), /GET or HEAD/);
     assert.throws(() => checkArgs(["--agent", "a.example", "--key-file", keyFile, "--url", "http://edge.example/accounts"]), /https/);
     assert.throws(() => checkArgs(["--agent", "a.example", "--url", "https://edge.example/"]), /required/);
+  });
+
+  test("an explicit confirmation must match the exact HTTPS origin", async () => {
+    const args = ["--agent", "a.example", "--key-file", keyFile, "--confirm-origin", "https://edge.example", "--url"];
+    assert.equal(checkArgs([...args, "https://edge.example:443/accounts"]).method, "GET");
+    for (const url of ["https://other.example", "https://edge.example:444", "https://user@edge.example", "https://edge.example/#x"]) {
+      assert.throws(() => checkArgs([...args, url]), /origin mismatch|credentials/);
+    }
+    await assert.rejects(signedRequest({ recipe: dir, url: "https://other.example", confirmed: "https://edge.example" }), /origin mismatch/);
+  });
+
+  test("the command refuses missing, malformed or mismatched deployment records before key access", () => {
+    const record = path.join(dir, "wrong.json");
+    const args = [script, "--agent", "a.example", "--key-file", path.join(dir, "missing"), "--url", "https://edge.example/accounts"];
+    for (const endpoint of [undefined, "https://other.example", "https://edge.example:8443", "https://edge.example/path"]) {
+      if (endpoint) writeFileSync(record, JSON.stringify({ endpoint }));
+      assert.throws(() => execFileSync(process.execPath, args, { env: { DEPLOY_OUT: record }, stdio: "pipe" }),
+        e => e.status === 2 && /deployment record|origin mismatch|exact HTTPS origin/.test(e.stderr.toString()));
+    }
   });
 
   test("a 403's producer and reason are reported; nothing else of the body", async () => {
@@ -80,9 +99,11 @@ describe("the sign-one-request helper", { timeout: 30_000 }, () => {
 
   test("the command sends one signed request and prints neither the key nor the signature", async () => {
     const url = `https://127.0.0.1:${server.address().port}/accounts`;
+    const record = path.join(dir, "deploy.json");
+    writeFileSync(record, JSON.stringify({ endpoint: new URL(url).origin }));
     const { stdout, stderr } = await new Promise((resolve, reject) => execFile(process.execPath,
       [script, "--agent", "agent.example", "--key-file", keyFile, "--url", url],
-      { cwd: recipe, env: { ...process.env, NODE_EXTRA_CA_CERTS: path.join(dir, "cert.pem") }, timeout: 20_000 },
+      { cwd: recipe, env: { ...process.env, DEPLOY_OUT: record, NODE_EXTRA_CA_CERTS: path.join(dir, "cert.pem") }, timeout: 20_000 },
       (error, out, err) => error ? reject(new Error(`${error.message}\n${err}`)) : resolve({ stdout: out, stderr: err })));
     const printed = JSON.parse(stdout);
     assert.deepEqual([printed.status, printed["x-dnsid-reason"], printed.denied_by, printed.reason], [403, "key_not_found", "dnsid-edge", "key_not_found"]);
@@ -96,7 +117,7 @@ describe("the sign-one-request helper", { timeout: 30_000 }, () => {
     const port = await new Promise(resolve => closed.listen(0, "127.0.0.1", () => resolve(closed.address().port)));
     await new Promise(resolve => closed.close(resolve));
     const run = (cwd, file) => new Promise(resolve => execFile(process.execPath,
-      [script, "--agent", "agent.example", "--key-file", file, "--url", `https://127.0.0.1:${port}/accounts`], { cwd, timeout: 20_000 },
+      [script, "--confirm-origin", `https://127.0.0.1:${port}`, "--agent", "agent.example", "--key-file", file, "--url", `https://127.0.0.1:${port}/accounts`], { cwd, timeout: 20_000 },
       (error, out, err) => resolve({ code: error?.code, err })));
     const missingKey = await run(recipe, path.join(dir, "missing.jwk"));
     assert.equal(missingKey.code, 1);

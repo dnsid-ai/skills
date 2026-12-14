@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The response carries `X-DNSid-Reason` (and a 403's body `{"denied_by","reason"}`): `scripts/sign-request.mjs` prints
+The response carries `X-DNSid-Reason` (and a 403's body `{"denied_by","reason"}`): `<skill-directory>/scripts/sign-request.mjs` prints
 both. On Fastly, the verifier also writes one JSON line per request to its output, which
 `fastly log-tail --service-id <verifier_service_id from deploy.json>` streams (with the user's login): `event`
 (`dnsid-edge`), `method`, `path`, `route`, `claimed`, `decision`, `reason` and `detail` on a denial, `elapsed_ms`,
@@ -16,7 +16,7 @@ lines consistently; a failing test prints its assertion.
 | `backend_request_limit` | Trial account (10 backend requests) | A non-trial account |
 | `signature_invalid` for a request that looks right | The signed URL differs from the sent one (port, `/../`, query encoding) | Sign exactly what is sent |
 | `key_not_found` | Signing with a key the identity doesn't publish, or claiming another identity | Use the agent's own key file and domain |
-| `identity_not_found` for an agent that was `revoked` before; `deny-revoked` fails with a `NOTE` | Its DNSid record has been withdrawn since the revocation (seen two days after one): refused, but no longer as revoked | Nothing to fix in the verifier. To show `revoked`, the user registers a new agent, sees it allowed on this deployment, then revokes it (`scripts/inspect-identity.mjs` shows which state an agent is in) |
+| `identity_not_found` for an agent that was `revoked` before; `deny-revoked` fails with a `NOTE` | Its DNSid record has been withdrawn since the revocation (seen two days after one): refused, but no longer as revoked | Nothing to fix in the verifier. To show `revoked`, the user registers a new agent, sees it allowed on this deployment, then revokes it (`<skill-directory>/scripts/inspect-identity.mjs` shows which state an agent is in) |
 | `deploy.sh --update`: `canary: the verifier doesn't accept the evidence token yet (403 no_route)` | The secret the update just rewrote hasn't reached the edge yet | Nothing to do: it waits (up to 180 s) and goes on once the token is accepted. Only if it then ends "couldn't confirm" is the update unfinished (the row below) |
 | `untrusted_governance` | The agent's `gi` isn't in `trusted.<route>`, or is listed with a pin its organization's key doesn't match | Compare the pin with `inspect-identity.mjs`'s `entity_key_thumbprint`: after a key rotation the user gives the new pin (never drop it). An unlisted `gi`: with approval, add it with `--update` (SKILL.md step 8) |
 | `log_not_allowed` | The identity's `lr` names a log other than production or partners | By design; adding a log is a trust decision |

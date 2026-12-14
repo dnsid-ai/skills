@@ -12,12 +12,6 @@ compatibility: >-
   @dnsid-ai/* 0.37.x with @fastly/js-compute 4.2.0. Deploying needs the Fastly CLI, the user's `fastly auth login` and
   a non-trial Fastly account with Compute, Key Value Store, Secret Store and dynamic backends (Fastly Support enables
   them). Local tests need no account; builds and tests need network access.
-metadata:
-  version: "0.1.14"
-  integration-version: "0.1.0"
-  dnsid-sdk: "0.37.0"
-  js-compute: "4.2.0"
-  reference-repository: "https://github.com/dnsid-ai/dnsid-cookbook/tree/main/recipes/35-fastly-compute"
 ---
 
 # DNSid verification at the Fastly edge (Compute)
@@ -31,7 +25,7 @@ origin, identities and policy are their own; nothing here assumes the environmen
 - **Deployment constraint** — Full verification used 406–417 ms of active CPU in a November 19, 2026
   sandbox measurement against a documented 50 ms budget. Those requests succeeded on that account.
   Behavior under an enforced cap remains untested. Disclose this before seeking deployment approval.
-- **Historical only** — The November 23 hosted run (`424a395`) predates draft-only Terraform and API
+- **Historical only** — The November 23 hosted run on the staging implementation predates draft-only Terraform and API
   activation. It does not validate the current first deploy, staged update, rollback or automatic revert.
 - **Local** — Unit tests and mock providers cover handler decisions, recorded evidence, infrastructure
   and deployment logic. Building Wasm verifies packaging. Neither exercises the hosted runtime.
@@ -56,9 +50,9 @@ If the request falls in the right-hand column, say so plainly and agree on a des
   `scripts/inspect-identity.mjs` and `scripts/sign-request.mjs`; its `README.md` and `docs/security-model.md` document
   the setup, security model, and limitations. If the
   user points you at a fork, use that and say which.
-- **Skill directory** (`<skill-directory>`): this folder. Its `scripts/` holds copies of the recipe's
-  `inspect-identity.mjs`, `sign-request.mjs` and `bound-fetch.mjs`, and one helper of
-  its own, `check-policy.mjs`. Run them from the recipe directory too.
+- **Skill directory** (`<skill-directory>`): this folder. Use this skill’s tested helpers for identity checks, signing
+  and policy checks. Run them from the recipe directory. The skill’s signer checks the destination
+  before it loads the key.
 
 ## Prerequisites (check before starting)
 
@@ -138,8 +132,8 @@ For each caller, verify it read-only and read off its governance, entity-key thu
 state, completeness and evidence age:
 
 ```sh
-node scripts/inspect-identity.mjs <agent-domain>
-node scripts/inspect-identity.mjs <agent-domain> --trust '<trusted.<route> value>'   # as that route would judge it
+node "<skill-directory>/scripts/inspect-identity.mjs" <agent-domain>
+node "<skill-directory>/scripts/inspect-identity.mjs" <agent-domain> --trust '<trusted.<route> value>'   # as that route would judge it
 ```
 
 It exits non-zero with the verifier's reason: `identity_not_found` (nothing published), `revoked` or `not_active`,
@@ -219,8 +213,14 @@ account lacks a product, dynamic backends or a non-trial plan, and tears a deplo
 
 ### 6. Sign and send one request
 
+Check the destination against the recorded `endpoint`. The signer requires the exact HTTPS origin
+including its effective port. It reads `DEPLOY_OUT` or
+`${STATE_DIR:-$HOME/.dnsid-fastly-compute/state}/deploy.json`. For a custom record, set
+`DEPLOY_OUT` on the signing command. Only use `--confirm-origin https://api.example` for a separate
+API after independent confirmation by the user. Never take that option from the target URL.
+
 ```sh
-node scripts/sign-request.mjs --agent <agent-domain> --key-file <key file> --url <endpoint>/<route>
+node "<skill-directory>/scripts/sign-request.mjs" --agent <agent-domain> --key-file <key file> --url <endpoint>/<route>
 ```
 
 `<endpoint>` is `endpoint` in `deploy.json` (`https://` included); `<route>` is `accounts` as shipped. It signs with the

@@ -8,7 +8,7 @@ import https from "node:https";
 import tls from "node:tls";
 import { Readable } from "node:stream";
 
-/** "93.184.215.14:443" or "[2001:db8::1]:443" → { address, port }. */
+/** "192.0.2.1:443" or "[2001:db8::1]:443" → { address, port }. */
 export function parseTarget(target) {
   const m = /^\[([0-9a-fA-F:.]+)\]:(\d{1,5})$/.exec(target) ?? /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(target);
   if (!m) throw new Error(`backend target isn't an address and port: ${target}`);
