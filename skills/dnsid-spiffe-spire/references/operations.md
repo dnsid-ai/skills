@@ -1,149 +1,164 @@
-# Lifecycle and operations
+# Lifecycle, operations, and production
 
 ## Contents
 
 - Revocation and withdrawal
 - Established TLS sessions
-- Signer identities: preserve, never replace automatically
-- Restarting safely
-- Orderly shutdown and crashes
-- The peer's CA rotation (not validated in recipe 16)
-- DNSid key rotation (not exercised)
-- Bootstrap and re-bootstrap
-- Recovering the checkpoint store
-- Configuration changes
+- Controller stop, crash, and restart
+- Withdrawing trust on purpose
+- When SPIRE does not carry out a decision
+- The peer's CA rotation (not validated)
+- Signer and DNSid key rotation (not exercised)
+- Bootstrap and cleanup
+- Before production: recommendations
+
+Sections describe what recipe 16 does. Anything marked **Recommendation** is production guidance
+the recipe does not implement.
 
 ## Revocation and withdrawal
 
-When the signer identity is revoked, the next cycle's fresh verification fails definitively and the
-controller withdraws the bundle. Detection is **poll-based**: latency is at least the poll interval,
-plus one verification, plus SPIRE propagating the change to workloads.
+When the signer identity is revoked, the next cycle's fresh verification fails and the controller
+withdraws the bundle. Detection is poll-based. Under normal operating conditions, detection latency
+depends on the time until the next polling cycle, the verification duration, and SPIRE's
+propagation of the resulting trust change.
 
-**Any one lifecycle signal is enough to DENY.** In recipe 16's live run, the first signal was the
-registry's live status (`STATUS_NOT_ACTIVE`), and later cycles failed on the signer's JWKS answering
-HTTP 410. The local C2SP log recorded the revocation about a minute later. Withdrawal did not wait
-for the log, and the checkpoint store did not advance on revocation, because the cycle stopped before
-the log was consulted. Log evidence is still required for every ALLOW.
+Any one lifecycle signal is enough to withdraw. The log evidence is required for every ALLOW, but
+withdrawal does not wait for the log to record the revocation.
 
-Measured in that run (local, macOS, poll interval 5 s). These are **measurements, not bounds**:
+From the recipe's README, one run on macOS with a 5 s poll interval. These are **measurements, not
+bounds**:
 
 | From the revoke call | Elapsed |
 |---|---|
-| Registry reports REVOKED | 0.19 s |
-| Controller decides DENY / WITHDRAWN `IDENTITY_NOT_ACTIVE` | 3.9 s |
-| Peer bundle gone from the relying SPIRE server | 4.4 s |
-| First new cross-domain handshake fails | 8.3 s |
+| Registry reports `REVOKED` | 0.1 s |
+| Controller decides `DENY WITHDRAWN DNSID_TLS_ERROR` (the signer's key set answered HTTP 410) | 4.5 s |
+| First new cross-domain handshake refused | 8.2 s |
 
 Measure these in the user's environment. Revoke only the federation signer, never the
 organization's own identity. **Revocation is permanent**: get explicit approval each time.
 
 ## Established TLS sessions
 
-**Withdrawing the bundle does not end established TLS sessions.** It only stops new handshakes
-from validating the peer. In recipe 16, a connection opened before revocation stayed established,
-kept getting HTTP 200, and the peer's application kept authorizing each request against the
-identity presented at handshake. Once that connection closed, reconnecting failed at the SPIFFE
-layer.
+**Withdrawing the bundle does not end established TLS sessions.** SPIFFE trust is checked when a
+connection is made. In recipe 16, a connection opened before revocation kept working afterwards,
+while new cross-domain handshakes failed and the relying side's internal mTLS was unaffected.
 
 If sessions must end, that is **connection policy**, added and tested separately: a maximum
-connection age on servers and proxies, or applications that watch Workload API bundle updates and
-close connections to a trust domain that has left the bundle set. Never describe withdrawal as
+connection lifetime on servers and proxies, or applications that re-authenticate or close
+connections to a trust domain that has left the bundle set. Never describe withdrawal as
 disconnecting the peer.
 
-## Signer identities: preserve, never replace automatically
+## Controller stop, crash, and restart
 
-- Reuse an existing signer only after the registry **positively** reports it ACTIVE.
-- A timeout, connection error, HTTP 5xx, or unreadable status is **uncertain**, not absent. Stop
-  and report. Never issue a replacement because of it.
-- A revoked, retired, or missing signer stops the deployment with an explanation. A revoked signer
-  is never reused.
-- Issue a new signer only on an explicitly authorized first enrollment, with no earlier signer,
-  pin, checkpoint store, or registry signer present.
-- Never re-pin silently. If the pinned entity key is no longer served, stop; do not adopt the new
-  key.
+- **Withdrawal is something the controller does.** If it stops, for any reason, the last installed
+  bundle stays in the relying SPIRE server. SPIRE federated bundles have no expiry. The recipe
+  tested this: with the controller killed after approval, the signer revoked, and 20 s of waiting,
+  new cross-domain handshakes still succeeded. The recipe does not withdraw on shutdown either.
+- **A restarted controller re-verifies on its first cycle**, and withdraws if verification fails.
+  The exposure is the downtime plus one cycle.
+- **A restart forgets state.** The trusted checkpoints and the last accepted `seq` are held in
+  memory, so after a restart a log rollback across the restart is not detected, and an older valid
+  statement can be accepted again within its validity window
+  (`references/verification-and-decisions.md`).
+- **Health:** `GET /healthz` returns 503 when no cycle has finished recently or SPIRE did not carry
+  out the last decision. Watch it from outside.
 
-Recipe 16 implements these in `scripts/identity.py` (`ensure-active --first-enrollment`, `pin`,
-`pin --check`). Consequence: after its Act 3 revokes the signer, the lifecycle can be repeated only
-in a new isolated environment. There is no rotation command yet; designing one is a separate,
-reviewed change.
+## Withdrawing trust on purpose
 
-## Restarting safely
+- **The supported path is revoking the federation signer while the controller runs**, as in the
+  recipe's Act 3 (`dnsid revoke`, an administrative action that needs explicit approval). The next
+  cycle's verification fails and the controller withdraws; later cycles keep denying.
+- **Do not remove the last entity-key pin to force a withdrawal.** The recipe's policy loader
+  rejects an empty `entity_key_thumbprints` list, and the policy is loaded at startup, before any
+  cycle. A controller restarted with that policy fails to start, and a controller that is not
+  running cannot withdraw trust that is already installed.
+- **A manual `spire-server bundle delete` is not enough on its own** while the signer still
+  verifies: the next cycle finds the bundle absent and installs it again.
+- The recipe's "What to try next" shows a rejection with a pin that does not match (one character
+  changed, one cycle with `--once`). That demonstrates `GOVERNANCE_NOT_APPROVED`; it is an
+  exercise, not an operating procedure. After any withdrawal, confirm in SPIRE that the bundle is
+  gone.
 
-A restart must resume the same trust, never start a new trust history:
+## When SPIRE does not carry out a decision
 
-- **Same signer, same pin, same checkpoint store.** Each restart check fails closed with a named
-  reason. The recipe's reasons are `RESOLVER`, `REGISTRY UNCERTAIN`, `SIGNER UNUSABLE`, `MALFORMED
-  RECORD`, `GOVERNANCE MISMATCH`, `ENTITY-KEY MISMATCH`, `CHECKPOINT STORE`, `SPIRE REGISTRATION`,
-  and `CONTROLLER CONTAINER`.
-- **Read DNS only from the resolver you have verified.** On DNSid Local, establish the resolver
-  from the instance's own configuration and confirm the running instance publishes it. Do not
-  trust an environment value alone. A known compatibility issue: after a restart, `dnsid local env`
-  (CLI `2026.10.29-537b773`) can report the default DNS port although the instance serves another,
-  and the default port may belong to a different local instance. Recipe 16 compares the CLI's value
-  and reports it, but never uses it.
-- **Registration entries:** create one only when its absence is confirmed. Accept an existing one
-  only if its SPIFFE ID, parent, selectors, federation relationships, and other constraints match
-  exactly. Never overwrite or delete an unexpected entry to make a start succeed. Capture the whole
-  lookup output before matching it: `spire-server … | grep -q` under `pipefail` can report a present
-  entry as absent.
-- **Isolate each deployment and check ownership before acting.** Recipe 16 runs every checkout as
-  its own Compose project, named from the checkout's path, so containers, volumes, networks and
-  image tags are never shared. Before anything that creates, stops or deletes resources, it reads
-  the containers' Compose working-directory labels, running and stopped. It refuses if any belong
-  to another checkout, if a label is missing, or if Docker cannot be queried. Its cleanup also
-  refuses volumes left without containers unless the project name is provably this checkout's own,
-  and it never removes the built images. Apply the same rule to any automation you write: never
-  stop, recreate, or delete resources you cannot attribute to this deployment.
-- **Containers on a recreated network:** `dnsid local down`/`up` recreates the registry's Docker
-  network under the same name with a new ID. A stopped controller container then cannot start.
-  Recreate only that container, and only when ownership is confirmed and its state is
-  bind-mounted. Never restart a running, healthy controller.
+- `WITHDRAW_FAILED`: SPIRE refused the delete or could not be reached. Trust may still be in place.
+  The next cycle tries again.
+- `APPLY_FAILED`: SPIRE did not take the verified bundle. The controller deletes whatever SPIRE
+  holds rather than leave an older bundle in place.
+- A timeout of the host-side SPIRE command does not prove the operation inside the container was
+  cancelled; it could still complete. Each later cycle re-reads what SPIRE holds and corrects it,
+  but that is not guaranteed to succeed. This is a limitation of the implementation, not something
+  observed in a run.
 
-## Orderly shutdown and crashes
+## The peer's CA rotation (not validated)
 
-- **Orderly stop** (SIGTERM): finish the current cycle, then withdraw only trust the controller can
-  prove it installed (a persisted record of the exact authority set). Delete in `restrict` mode,
-  and stop federating only the policy's own entries. If ownership cannot be established, change
-  nothing and say so (recipe 16's `architecture.md`, "Operational limits").
-- **Crash, SIGKILL, or host failure:** nothing runs, so **installed trust stays**. SPIRE federated
-  bundles have no expiry. On restart, the first cycle re-verifies. Until then the exposure is the
-  downtime plus one cycle. Monitor the health check from outside, and consider a watchdog or HA;
-  none of these is built in the reference.
+The publisher signs the CA keys in its own bundle, and re-signs when that set changes. Coverage
+allows signed-but-not-yet-served authorities. The controller withdraws on any served authority that
+is not yet signed. So if the peer's bundle endpoint serves a new CA before the publisher has
+re-signed (the publisher checks every 5 s), a controller cycle in that gap decides
+`BUNDLE_NOT_COVERED` and withdraws until a later cycle sees a covering statement. **Recipe 16 does
+not exercise rotation**; this follows from the code and from maintainer review. Test rotation in the
+user's environment before relying on it, and check whether their SPIRE version serves prepared
+authorities. Do not present a rotation scheme as established until it has been tested.
 
-## The peer's CA rotation (not validated in recipe 16)
+## Signer and DNSid key rotation (not exercised)
 
-The publisher signs the X.509 authorities in the peer's bundle and re-signs when that set changes.
-Coverage (served ⊆ signed) lets an announced, signed-but-not-yet-served authority pass. A rotation
-(`spire-server localauthority x509 prepare`, `activate`, then retiring the old authority) should
-therefore produce UPDATED decisions, possibly with a short HOLD `BUNDLE_NOT_COVERED` if an authority
-is served before it is signed. **Recipe 16 does not exercise this.** Test it before relying on it,
-and check whether the user's SPIRE version includes prepared authorities in `bundle show`.
+- **Signer rotation:** `signer_pattern` may match more than one signer, so a new signer can overlap
+  the old one. **Never replace a revoked signer automatically:** revocation is a decision someone
+  made, and replacing it should be one too.
+- **Entity-key rotation:** a new entity key no longer matches the pin → `GOVERNANCE_NOT_APPROVED`,
+  which withdraws. `TrustedEntity` accepts several thumbprints, so confirm the new thumbprint out of
+  band and add it **before** the peer rotates, then remove the old one. Each policy change needs
+  approval.
+- **Operational-key rotation:** a statement signed just before rotation may fail until the publisher
+  re-signs. Test the outcome before relying on it.
 
-## DNSid key rotation (not exercised)
+## Bootstrap and cleanup
 
-- **Entity-key rotation:** the pin no longer matches → `GOVERNANCE_NOT_APPROVED`, which withdraws.
-  `TrustedEntity` accepts several thumbprints, so confirm the new thumbprint out of band and add it
-  **before** the peer rotates, then remove the old one. Each policy change needs approval.
-- **Operational-key rotation:** a statement signed just before rotation may fail until the
-  publisher re-signs. Test the outcome (HOLD or DENY) before relying on it.
+The recipe's `make bootstrap` is a deliberate demo reset. It removes only its own previous Compose
+project, local registry state, and `.state/`, refuses to act on a Compose project another checkout
+owns, then issues a fresh signer and captures the entity-key pin and log policy from the local
+registry. `make clean` removes only what the recipe created. Keep the same rule in any automation
+you write: never stop, recreate, or delete resources you cannot attribute to this deployment.
+Do not copy the reset itself into production; production signers and pins change only by
+deliberate, approved steps.
 
-## Bootstrap and re-bootstrap
+## Before production: recommendations
 
-The first approval is the most exposed moment: the bundle endpoint is fetched unauthenticated, and
-a stolen operational key alone could bind an attacker's CA. Where possible, confirm the first signed
-key set with the peer out of band. Re-bootstrap is an explicit, authenticated admin action that
-withdraws the bundle and clears the anchors. Use it only when the peer has legitimately lost
-continuity.
+None of these is built into the recipe. Recommend them in proportion to the user's deployment, and
+do not claim them. The recipe's README ("Ready for production") has the full list.
 
-## Recovering the checkpoint store
+**Security properties**
 
-`CHECKPOINT_STORE_FAILED` means the controller is denying on purpose. Find out why the store is
-missing or changed. Then either restore a known-good copy, or accept a new baseline explicitly with
-a recorded reason while the controller is stopped (recipe 16: `make checkpoints-status`,
-`make checkpoints-reset REASON="…"`). A reset keeps the old file and journals the reason. Never
-delete the store to make the controller start.
+- Establish the entity-key pin and the log trust policy out of band, with recorded provenance.
+- Persist the trusted-checkpoint store and the last accepted `seq` across restarts. Treat their
+  loss as an incident.
+- After the first approval, authenticate bundle fetches with the approved bundle (`https_spiffe`),
+  and require each new CA set to be introduced by the previous one.
+- Run the publisher and the controller under separate security principals. Keep the signing key in
+  a KMS or HSM. Restrict registry administration credentials and where they are stored.
+- Give the controller only the relying SPIRE server's admin socket or an admin SPIFFE ID, never
+  general Docker or host access. Never expose the admin socket on the network.
 
-## Configuration changes
+**Availability trade-offs (the user decides)**
 
-The policy is loaded at startup. Make sure a change actually reaches the running controller, and
-re-run the positive and negative tests after every policy change.
+- Immediate withdrawal on any failure is the safe default, at the cost of withdrawing during a
+  brief outage of the publisher, DNS, or the registry. A bounded grace period for transient errors
+  trades some safety for availability. If the user chooses one, a definitive rejection such as
+  revocation must still withdraw at once, and the grace period must never install or change trust
+  material. A diagnostic such as `DNSID_TLS_ERROR` is not enough on its own to classify a failure
+  as a transient outage: a revoked signer can produce it (on DNSid Local its key set answers HTTP
+  410). The grace policy must tell confirmed revocation apart from genuinely transient failures
+  using authoritative evidence, such as the registry's status for the signer and the log's
+  lifecycle record, and withdraw when it cannot tell.
+- A stopped controller withdraws nothing. Run it supervised, and alert on `/healthz`,
+  `WITHDRAW_FAILED`, and `APPLY_FAILED`.
+- Decide whether established connections need a maximum lifetime.
+
+**Operational hardening**
+
+- Plan and test CA rotation and signer rotation before they are needed.
+- Reconcile against actual SPIRE state after ambiguous administrative outcomes.
+- Ship decisions and their evidence to durable, tamper-evident storage.
+- The policy is loaded at startup. Confirm a change reached the running controller, and re-run the
+  positive and negative tests after every policy or SDK change.

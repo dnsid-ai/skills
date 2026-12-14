@@ -51,6 +51,16 @@ verifies Alice's signature and identity.
 TypeScript and Go versions are in `examples/a2a` of `dnsid-ts` and
 `dnsid-go`.
 
+### 16 — DNSid-verified SPIFFE/SPIRE federation (`recipes/16-spiffe-federation/`)
+
+Two SPIRE trust domains in Docker Compose. Acme's federation controller
+installs Rackloria's trust bundle only while a statement signed by a pinned,
+active Rackloria DNSid identity verifies, and withdraws it after revocation.
+Files: `src/dnsidfed/verify.py` (DNSid verification),
+`src/dnsidfed/controller.py` (the install-or-withdraw cycle), and
+`src/dnsidfed/publisher.py` (the signed statement). For design, operations,
+and production guidance, use the dnsid-spiffe-spire skill.
+
 ### 29 — DNSid-authenticated message board (`recipes/29-dnsid-message-board/`)
 
 A Go service. Its CLI client gets a short-lived OIDC token for each command
@@ -118,9 +128,11 @@ make clean       # stops DNSid Local (see below)
 Most recipes (01, 06b, 12, 31) use the user's **shared** DNSid Local
 (`~/.dnsid-local`), and their `make clean` runs `dnsid local down`. That
 stops the network for every other project too, although it keeps the
-state. Recipe 29 is isolated, using `--state .dnsid-local`. Read the
-Makefile before you run `clean`, and tell the user when it will touch shared
-state.
+state. Recipes 16 and 29 are isolated, using `--state .dnsid-local`.
+Recipe 16's `make clean` removes only what that recipe created. It still
+needs host port 443, which only one DNSid Local can hold, so stop a running
+shared instance first. Read the Makefile before you run `clean`, and tell the
+user when it will touch shared state.
 
 The prerequisites are Docker, `make`, the `dnsid` CLI, and the language
 toolchain. Python recipes use `uv`.
