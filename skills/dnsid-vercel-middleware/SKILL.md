@@ -2,11 +2,6 @@
 name: dnsid-vercel-middleware
 description: Build, test, deploy and tear down a DNSid verifier in Vercel Routing Middleware (Node.js runtime). It verifies RFC 9421 signed requests, the signer's DNSid identity, a per-route governance trust list, C2SP lifecycle state (ACTIVE) and evidence freshness before Vercel's cache and the API, and refuses everything else with a 403. Use when a user wants only trusted, unrevoked DNSid agents to reach an API on Vercel, or asks about DNSid with Vercel middleware, agent identity on Vercel, or RFC 9421 verification on Vercel.
 compatibility: Requires Node.js 24.x at 24.22.1 or later, npm, bash and curl (OpenSSL for the local tests), and the DNSid TypeScript SDK @dnsid-ai/* 0.37.0. Deployment needs a Vercel account and the Vercel CLI 65.16.0 (pinned in the recipe, run from node_modules/.bin).
-metadata:
-  version: "0.2.0"
-  integration-version: "0.1.0"
-  dnsid-sdk: "0.37.0"
-  reference-repository: "https://github.com/dnsid-ai/dnsid-cookbook/tree/main/recipes/33-vercel-routing-middleware"
 ---
 
 # DNSid verification in Vercel Routing Middleware
@@ -24,8 +19,9 @@ checks, with the step below each of its steps belongs to. After a deployed sampl
 
 Recipe 33 is deploy-only. Offline tests exercise the SDK with fixture identities and simulated
 platform calls. There is no DNSid Local registry harness in this recipe. The November 30, 2026
-Vercel run (`deec2a6026b8`) exercised staged deployment and rollback before the cookbook port.
-Record the actual commit and environment. Local checks do not establish hosted propagation time
+Vercel run on the staging implementation exercised staged deployment and rollback before the cookbook port.
+The helper tests ran against [cookbook revision bb528a3](https://github.com/dnsid-ai/dnsid-cookbook/commit/bb528a323006c154e3df88e7cf186bf48a861bc7). Record the revision tested.
+Local checks do not establish hosted propagation time
 or show what happens if only the log reflects a revocation.
 
 ## Scope of the reference (read before planning)
@@ -47,7 +43,7 @@ or deploying. Don't stretch the reference to fit.
 - **Skill directory:** this folder. Its `scripts/` holds copies of the recipe's `inspect-identity.mjs` and
   `lib/sign.mjs`, plus `sign-request.mjs`, `serve-local.mjs` (the middleware and handlers served on this machine), and
   the last two's tests.
-- **Reference:** a clone of the cookbook (`metadata.reference-repository`), working in
+- **Reference:** a clone of the cookbook, working in
   `recipes/33-vercel-routing-middleware`. Every command below runs **inside that folder**, the skill's scripts too:
   step 2 copies them into its `scripts/`. The recipe's `README.md` and `docs/security-model.md` document the quick
   start, security model, and limitations.
@@ -135,15 +131,19 @@ git, its path, its source and this hash, taken now (the scripts copied in below 
 find . \( -name node_modules -o -name .deploy -o -name .git \) -prune -o -type f -exec shasum -a 256 {} + | LC_ALL=C sort -k 2 | shasum -a 256
 ```
 
-The version printed must be `0.1.0` (`metadata.integration-version`); otherwise tell the user this skill wasn't
+The version printed must be `0.1.0`; otherwise tell the user this skill wasn't
 validated against it. Then install, and copy the skill's scripts in:
 
 ```sh
 npm ci
-# Use a fresh recipe copy and set SKILL_DIR to this skill's absolute directory.
-for file in serve-local.mjs serve-local.test.mjs sign-request.mjs sign-request.test.mjs; do
-  cp -n "${SKILL_DIR:?Set SKILL_DIR}/scripts/$file" scripts/
-done
+# Replace <skill-directory> with the absolute path to this skill in a fresh checkout.
+(
+  set -e
+  for file in serve-local.mjs serve-local.test.mjs sign-request.mjs sign-request.test.mjs; do
+    if [ -e "scripts/$file" ]; then echo "Use a fresh checkout" >&2; exit 1; fi
+    cp -n "<skill-directory>/scripts/$file" scripts/
+  done
+)
 ```
 
 For each agent the user names, verify it **read-only** and read off its governance ID, lifecycle state and evidence age
@@ -250,6 +250,9 @@ DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> OTHER_AGENT_ID=<anoth
   middleware decided has no decision record tied to it in the logs, or an incomplete one
   ([references/testing.md](references/testing.md), "Live"). Report it as missing evidence: not a pass of that item, not
   a failed case.
+- Verify the target against `endpoint` in `.deploy/deploy.json` (or set `DEPLOY_OUT` on the same command).
+  The signer checks the HTTPS origin and port before opening the key. For a different API, first confirm the
+  exact origin with the user and follow [the signing instructions](references/signing.md).
 - One request by hand ([references/signing.md](references/signing.md); it exits 0 for any answer, read the status):
   `DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> node scripts/sign-request.mjs --url "https://<project>.vercel.app/api/accounts"`.
 - Set `DNSID_AGENT_ID` and `DNSID_AGENT_KEY_FILE` to the same disposable identity and key file for both revocation checks. The script reads these names in every mode.
@@ -260,14 +263,14 @@ DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> OTHER_AGENT_ID=<anoth
 
 ### 8. Change trust later, or tear down (approval gates)
 
-`make clean` leaves the deployment and its state intact. Preview removal with `scripts/teardown.sh --dry-run`.
+`make clean` leaves the deployment and its state intact. Use the filtered previews below.
 
 - **Change a setting, or add the user's routes after a deployed sample** (a recorded deployment stops `deploy.sh`):
   inspect any new identity (step 2), add any routes (own-api.md), then one of deployment.md's two ways ("Change the
   trust list or any setting later"), then step 7 again. In place (the same address; **run on Vercel** on 2026-11-19 to add a
   governance ID, and on 2026-11-30 to add and then remove one and a setting, never with a key pin: deployment.md lists
   what that showed and what it didn't, say both), only the settings that change are
-  given; show them with `check --update` (and `scripts/deploy.sh --update --dry-run`), then, with approval and the
+  given; show them with `check --update` (and `bash -o pipefail -c 'scripts/deploy.sh --update --dry-run 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`), then, with approval and the
   agent of step 7 set (`DNSID_AGENT_ID`, `DNSID_AGENT_KEY_FILE`: an update is promoted only after its signed request
   is let through at the new deployment's own address):
   `<changed settings> bash -o pipefail -c 'scripts/deploy.sh --update 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`.
@@ -278,8 +281,8 @@ DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<its key file> OTHER_AGENT_ID=<anoth
   deletes that deployment: nothing to export first (if it prints `NOT all kept`, tell the user which weren't).
   Or teardown and step 6 again (a new address). One project either way, with Demo Bank's routes.
 - **Teardown:** it keeps the decision records it can, then deletes (deployment.md, "Teardown"). Show the user
-  `scripts/teardown.sh --dry-run` first; with approval, `scripts/teardown.sh --yes` (off a terminal it needs `--yes`),
-  filtered as in step 6. It deletes only the recorded project, once it reads back matching the record (id, name, team,
+  `bash -o pipefail -c 'scripts/teardown.sh --dry-run 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'` first.
+  With approval, run `bash -o pipefail -c 'scripts/teardown.sh --yes 2>&1 | sed -E "s/(team|prj|dpl)_[A-Za-z0-9]+/\1_<id>/g"'`. It deletes only the recorded project, once it reads back matching the record (id, name, team,
   owner marker), with its deployments and logs,
   and removes `.deploy/deployment.json` and `.deploy/deploy.json`, so step 7 then finds no deployment. The address may
   still answer for a short while after `Removed project`: send it nothing signed.

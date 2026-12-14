@@ -156,5 +156,5 @@ server.listen(Number(values.port), "127.0.0.1", () => {
   const origin = `https://localhost:${server.address().port}`;
   console.log(`serving ${origin} (stand-in DNSid; trust list: ${config.trustedEntities.map(e => e.governanceId).join(",")})`);
   console.log(`unsigned:  curl -sSi --cacert ${cert} --path-as-is "${origin}/api/accounts"`);
-  console.log(`signed:    NODE_EXTRA_CA_CERTS=${cert} DNSID_AGENT_ID=${AGENT} DNSID_AGENT_KEY_FILE=${keyFile} node scripts/sign-request.mjs --url "${origin}/api/accounts"`);
+  console.log(`signed:    NODE_EXTRA_CA_CERTS=${cert} DNSID_AGENT_ID=${AGENT} DNSID_AGENT_KEY_FILE=${keyFile} node scripts/sign-request.mjs --confirm-origin "${origin}" --url "${origin}/api/accounts"`);
 });

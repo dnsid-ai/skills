@@ -56,7 +56,7 @@ async function start(extra) {
   const [, at] = output.match(/serving (\S+)/);
   const [, cert] = output.match(/--cacert (\S+)/);
   const [, signer, keyFile] = output.match(/DNSID_AGENT_ID=(\S+) DNSID_AGENT_KEY_FILE=(\S+)/);
-  const signed = async urlPath => (await promisify(execFile)(process.execPath, [script("sign-request.mjs"), "--url", `${at}${urlPath}`],
+  const signed = async urlPath => (await promisify(execFile)(process.execPath, [script("sign-request.mjs"), "--confirm-origin", at, "--url", `${at}${urlPath}`],
     { env: { ...signEnv, NODE_EXTRA_CA_CERTS: cert, DNSID_AGENT_ID: signer, DNSID_AGENT_KEY_FILE: keyFile } })).stdout;
   return { child, output, cert, signed };
 }
@@ -73,7 +73,7 @@ function get(urlPath) {
 }
 
 async function sign(urlPath, ...args) {
-  return (await promisify(execFile)(process.execPath, [script("sign-request.mjs"), "--url", `${origin}${urlPath}`, ...args], { env: signEnv })).stdout;
+  return (await promisify(execFile)(process.execPath, [script("sign-request.mjs"), "--confirm-origin", origin, "--url", `${origin}${urlPath}`, ...args], { env: signEnv })).stdout;
 }
 
 test("unsigned: the middleware refuses the route, and every other spelling", async () => {

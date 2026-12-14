@@ -66,6 +66,7 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   origin = `https://localhost:${server.address().port}`;
+  writeFileSync(path.join(dir, "deploy.json"), JSON.stringify({ endpoint: origin }));
 });
 
 after(() => {
@@ -74,7 +75,7 @@ after(() => {
 });
 
 async function run(name, args, env = {}) {
-  const options = { env: { PATH: process.env.PATH, NODE_EXTRA_CA_CERTS: path.join(dir, "cert.pem"), DNSID_AGENT_ID: AGENT, DNSID_AGENT_KEY_FILE: keyFile, ...env } };
+  const options = { env: { STATE_DIR: dir, PATH: process.env.PATH, NODE_EXTRA_CA_CERTS: path.join(dir, "cert.pem"), DNSID_AGENT_ID: AGENT, DNSID_AGENT_KEY_FILE: keyFile, ...env } };
   try {
     const { stdout, stderr } = await promisify(execFile)(process.execPath, [script(name), ...args], options);
     return { code: 0, output: stdout + stderr };
@@ -160,8 +161,32 @@ dns.lookup = (host, options, callback) => host === "localhost" && options?.all
 `);
   const closed = await new Promise(resolve => { const probe = https.createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
   for (const env of [{}, { NODE_OPTIONS: `--import ${twoAddresses}` }]) {
-    const { code, output } = await run("sign-request.mjs", ["--url", `https://localhost:${closed}/api/accounts`], env);
+    const { code, output } = await run("sign-request.mjs", ["--confirm-origin", `https://localhost:${closed}`, "--url", `https://localhost:${closed}/api/accounts`], env);
     assert.equal(code, 1, output);
     assert.match(output, /sign-request failed: .*ECONNREFUSED/);
   }
+});
+
+test("refuses an unapproved origin before opening the signing key", async () => {
+  const missing = path.join(dir, "missing");
+  for (const [target, options, env, message] of [
+    ["https://other.example", [], {}, /origin mismatch/],
+    ["https://localhost:444", [], {}, /origin mismatch/],
+    [origin + "/#x", [], {}, /fragment/],
+    [origin.replace("//", "//user@"), [], {}, /credentials/],
+    [origin, ["--confirm-origin", "https://other.example"], {}, /origin mismatch/],
+    [origin, ["--confirm-origin", origin + "/path"], {}, /exact HTTPS origin/],
+    [origin, [], { DEPLOY_OUT: missing }, /deployment record/]
+  ]) {
+    const result = await run("sign-request.mjs", ["--url", target, ...options], { DNSID_AGENT_KEY_FILE: missing, ...env });
+    assert.equal(result.code, 2, result.output);
+    assert.match(result.output, message);
+  }
+});
+
+test("explicitly confirmed origin works without a deployment record", async () => {
+  const result = await run("sign-request.mjs", ["--confirm-origin", origin, "--url", origin + "/api/accounts"],
+    { DEPLOY_OUT: path.join(dir, "missing") });
+  assert.equal(result.code, 0, result.output);
+  assert.match(result.output, /200/);
 });

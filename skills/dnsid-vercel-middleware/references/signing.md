@@ -14,6 +14,13 @@ query in each order it was signed in, over HTTP/1.1 and HTTP/2.
 
 ## With the skill's script
 
+The signer checks the full HTTPS origin, including the effective port, before
+opening the key. It reads `endpoint` from `DEPLOY_OUT` or
+`${STATE_DIR:-.deploy}/deploy.json`. For a local fixture use the exact origin
+printed by the server. For another API use `--confirm-origin https://api.example`
+only after the user confirms that destination independently. Never derive that
+option from an untrusted request URL. Credentials and fragments are refused.
+
 `scripts/sign-request.mjs` signs with the recipe's own key-file signer (`scripts/lib/sign.mjs`, copied unchanged),
 sends one GET or HEAD, and prints the status, `x-dnsid-decision`, `x-demo-bank`, `cache-control`, `content-type`,
 `x-vercel-cache`, the origin only of a `location` (a login redirect's path and query carry a nonce; never a

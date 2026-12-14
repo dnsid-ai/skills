@@ -249,16 +249,19 @@ spellings of step 5:
 
 ```sh
 I=inv_0123456789
+args=()
+# Only set LOCAL_ORIGIN to the exact address printed by the local server.
+if [ -n "${LOCAL_ORIGIN:-}" ]; then args=(--confirm-origin "$LOCAL_ORIGIN"); fi
 # 1. unsigned: the middleware's 403 SIGNATURE_INVALID
 for p in /api/invoices /api/invoices/$I /api/invoices/$I/payments; do
   echo "== $p"; curl -sSi --path-as-is "$H$p" | grep -iE '^(HTTP/|x-dnsid-decision:|x-invoices:|location:)|"reason"'
 done
 # 2. signed by a trusted agent: 200 from the API (its own header, no x-dnsid-decision), GET and HEAD
 for p in /api/invoices /api/invoices/$I /api/invoices/$I/payments; do
-  node scripts/sign-request.mjs --url "$H$p" --header x-invoices
-  node scripts/sign-request.mjs --method HEAD --url "$H$p" --header x-invoices
+  node scripts/sign-request.mjs "${args[@]}" --url "$H$p" --header x-invoices
+  node scripts/sign-request.mjs "${args[@]}" --method HEAD --url "$H$p" --header x-invoices
 done
-node scripts/sign-request.mjs --url "$H/api/invoices?status=open" --header x-invoices   # a route with a query filter
+node scripts/sign-request.mjs "${args[@]}" --url "$H/api/invoices?status=open" --header x-invoices   # a route with a query filter
 # 3. every other spelling of step 5, unsigned, sent exactly as written
 for p in /API/invoices /api/Invoices /api/%69nvoices /api//invoices /api/invoices/ /api/./invoices /api/x/../invoices \
          /api/invoices%2f /api/invoices.js '/api/invoices;x' /api/invoices%00 \
@@ -278,7 +281,7 @@ done
 Run them from the recipe folder against the local server, with the values its log printed, then stop it:
 
 ```sh
-H=https://localhost:8443 CURL_CA_BUNDLE=<its certificate> NODE_EXTRA_CA_CERTS=<its certificate> \
+LOCAL_ORIGIN=https://localhost:8443 H=https://localhost:8443 CURL_CA_BUNDLE=<its certificate> NODE_EXTRA_CA_CERTS=<its certificate> \
   DNSID_AGENT_ID=local-agent.serve-local.invalid DNSID_AGENT_KEY_FILE=<its key file> bash "${TMPDIR:-/tmp}/own-api/checks.sh"
 kill "$(cat "${TMPDIR:-/tmp}/own-api/serve-local.pid")"
 ```

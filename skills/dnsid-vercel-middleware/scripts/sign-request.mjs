@@ -20,9 +20,34 @@
 // nonce), no Set-Cookie, and no body of a redirect or an HTML page (it can repeat it).
 
 import https from "node:https";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { keyFileSigner } from "./lib/sign.mjs";
+
+// Never derive the trusted origin from the request. Read it before loading a key.
+function checkDestination(target, confirmed) {
+  if (!/^https:\/\/[^/?#@]+/i.test(target) || /[\s\\#]/u.test(target) ||
+      target.split("/")[2].includes("@") || !URL.canParse(target)) {
+    throw new Error("--url must use https without credentials, whitespace or a fragment");
+  }
+  const url = new URL(target);
+  let expected = confirmed;
+  if (expected === undefined) {
+    const file = process.env.DEPLOY_OUT || join(process.env.STATE_DIR || ".deploy", "deploy.json");
+    try {
+      expected = JSON.parse(readFileSync(file, "utf8")).endpoint;
+    } catch {
+      throw new Error("cannot read deployment record; set DEPLOY_OUT or supply --confirm-origin");
+    }
+  }
+  if (typeof expected !== "string" || !expected.startsWith("https://") ||
+      !URL.canParse(expected) || new URL(expected).origin !== expected) {
+    throw new Error("expected an exact HTTPS origin without a path or trailing slash");
+  }
+  if (url.origin !== expected) throw new Error("destination origin mismatch");
+}
 
 const SHOWN_RESPONSE_HEADERS = ["x-dnsid-decision", "x-demo-bank", "cache-control", "content-type", "x-vercel-cache", "location"];
 const NEVER_SHOWN = new Set(["set-cookie", "signature", "signature-input"]);
@@ -31,13 +56,13 @@ const MARKERS = { denied_by: /^[a-z][\w.-]{0,63}$/, reason: /^[A-Z_]{1,40}$/, ag
 
 function usage(message) {
   console.error(`error: ${message}`);
-  console.error("usage: DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<key file> node scripts/sign-request.mjs --url <https-url> [--method GET|HEAD] [--header <name>]...");
+  console.error("usage: DNSID_AGENT_ID=<agent> DNSID_AGENT_KEY_FILE=<key file> node scripts/sign-request.mjs --url <https-url> [--confirm-origin <https-origin>] [--method GET|HEAD] [--header <name>]...");
   process.exit(2);
 }
 
 let values;
 try {
-  ({ values } = parseArgs({ options: { url: { type: "string" }, method: { type: "string", default: "GET" }, header: { type: "string", multiple: true, default: [] } } }));
+  ({ values } = parseArgs({ options: { url: { type: "string" }, "confirm-origin": { type: "string" }, method: { type: "string", default: "GET" }, header: { type: "string", multiple: true, default: [] } } }));
 } catch (error) {
   usage(error.message);
 }
@@ -50,9 +75,14 @@ try {
 } catch {
   usage("--url must be an absolute URL");
 }
-if (url.protocol !== "https:") usage("--url must use https");
+try {
+  checkDestination(values.url, values["confirm-origin"]);
+} catch (error) {
+  usage(error.message);
+}
 // The path and query as typed: URL parsing would resolve dot segments before sending.
-const target = values.url.replace(/^https:\/\/[^/?#]*/i, "").replace(/#.*$/, "") || "/";
+const raw = values.url.replace(/^https:\/\/[^/?#]*/i, "");
+const target = raw.startsWith("/") ? raw : "/" + raw;
 const { DNSID_AGENT_ID: agent, DNSID_AGENT_KEY_FILE: keyFile } = process.env;
 if (!agent || !keyFile) usage("set DNSID_AGENT_ID and DNSID_AGENT_KEY_FILE");
 
